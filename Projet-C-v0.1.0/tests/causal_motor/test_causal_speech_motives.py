@@ -30,7 +30,7 @@ def decoded_frame(*, response: float = 0.0, confirmation: float = 0.0) -> dict:
             "domain": "other",
             "aspect": "general",
             "temporal_scope": "current",
-            "answer_form": "closed",
+            "answer_form": "boolean",
             "filters": [],
             "confidence": 0.96,
         }] if response > 0.4 else []),
