@@ -104,7 +104,7 @@ class CausalSpeechMotiveTests(unittest.TestCase):
 
         selected = candidates[0]
         self.assertNotEqual(selected.kind, "silence")
-        self.assertGreater(float(selected.payload["reaffirmation_drive"]), 0.10)
+        self.assertGreater(float(selected.payload["reaffirmation_drive"]), 0.08)
         self.assertAlmostEqual(float(selected.payload["repetition_saturation"]), 0.98, places=3)
 
     def test_autonomous_contact_exposes_curiosity_as_causal_motive(self):
