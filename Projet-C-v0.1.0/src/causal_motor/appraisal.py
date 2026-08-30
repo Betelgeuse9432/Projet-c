@@ -22,9 +22,10 @@ def _plain(text: str) -> str:
 class DecoderPolicy:
     """Corrige uniquement des contradictions linguistiques sûres du semantic frame.
 
-    Le noyau n'essaie plus de comprendre le français à la place du décodeur. Cette couche
-    protège seulement deux frontières déterministes : une vraie salutation isolée ne doit
-    pas être perdue, et `greeting` ne doit pas apparaître sans marque lexicale de salutation.
+    Le noyau n'essaie pas de comprendre le français à la place du décodeur. Cette couche
+    protège des frontières déterministes : une vraie salutation isolée ne doit pas être
+    perdue, `greeting` ne doit pas apparaître sans marque lexicale, et une question de désir
+    ne doit pas être convertie en ordre de simulation de style par simple proximité lexicale.
     """
 
     GREETING_WORDS = {"bonjour", "salut", "hello", "coucou", "bonsoir", "hey", "yo"}
@@ -42,17 +43,68 @@ class DecoderPolicy:
             word in cls.GREETING_WORDS | names for word in words
         )
 
+    @staticmethod
+    def _sanitize_style_requests(result: dict[str, Any]) -> None:
+        """Évite qu'une question de désir devienne une performance émotionnelle.
+
+        Le schéma expose `simulate_style` pour des demandes réellement performatives. Une
+        question comme « tu veux faire X ? » peut contenir le verbe faire sans demander de
+        jouer un état. Si le décodeur a déjà identifié une desire/intent query, cette lecture
+        conflictuelle est supprimée. Les simulations non explicites ou sans style défini sont
+        également rétrogradées vers `other` plutôt que d'imposer un contrat impossible.
+        """
+        questions = result.get("questions", [])
+        desire_or_intent_question = any(
+            isinstance(item, dict)
+            and str(item.get("type", "")) in {"desire_query", "intent_query"}
+            for item in questions
+        )
+        requests = [dict(item) for item in result.get("requests", []) if isinstance(item, dict)]
+        cleaned: list[dict[str, Any]] = []
+        removed_style_request = False
+        for request in requests:
+            if str(request.get("action", "")) != "simulate_style":
+                cleaned.append(request)
+                continue
+            explicit = bool(request.get("explicit"))
+            style = str(request.get("style", "none"))
+            if desire_or_intent_question:
+                removed_style_request = True
+                continue
+            if not explicit or style in {"none", "other"}:
+                request["action"] = "other"
+                request["style"] = "none"
+            cleaned.append(request)
+        result["requests"] = cleaned
+
+        if removed_style_request and not cleaned:
+            acts = [dict(item) for item in result.get("speech_acts", []) if isinstance(item, dict)]
+            kept = [item for item in acts if str(item.get("type", "")) != "request"]
+            if kept:
+                result["speech_acts"] = kept
+                result["primary_act"] = next(
+                    (i for i, item in enumerate(kept) if str(item.get("type", "")) == "question"),
+                    0,
+                )
+
     @classmethod
     def normalize(
         cls, message: str, decoded: dict[str, Any], *, subject_id: str, display_name: str
     ) -> dict[str, Any]:
-        result = {**decoded, "speech_acts": [dict(item) for item in decoded.get("speech_acts", [])]}
+        result = {
+            **decoded,
+            "speech_acts": [dict(item) for item in decoded.get("speech_acts", [])],
+            "requests": [dict(item) for item in decoded.get("requests", [])],
+        }
         acts = result["speech_acts"]
 
         if cls._is_pure_greeting(message, display_name):
             result["speech_acts"] = [{"type": "greeting", "subtype": "", "target": "assistant", "strength": 1.0, "confidence": 1.0}]
             result["primary_act"] = 0
             result["questions"] = []
+            # Conserver les requêtes décodées ici est volontaire : une requête hallucinéee par
+            # le codec doit encore atteindre la frontière d'autorisation, où ActionBus peut la
+            # rejeter comme non confirmée par le texte brut. L'effacer ici masquerait le défaut.
             result["propositions"] = []
             intent = {key: 0.0 for key in result.get("intent_axes", {})}
             if intent:
@@ -67,6 +119,8 @@ class DecoderPolicy:
                 result["speech_acts"] = kept
                 new_index = next((i for i, item in enumerate(kept) if item.get("type") == old_primary), 0)
                 result["primary_act"] = new_index
+
+        cls._sanitize_style_requests(result)
 
         # Réparation sémantique bornée : un très court message que le décodeur lui-même
         # juge fortement absurde, sans proposition ni requête, est une réaction sociale

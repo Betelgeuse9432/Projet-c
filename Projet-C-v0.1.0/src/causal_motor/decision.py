@@ -19,12 +19,19 @@ def _relation_value(record: dict[str, Any] | None, name: str, default: float = 0
         return default
 
 
+def _dominant_motive(drives: dict[str, float]) -> tuple[str, float]:
+    if not drives:
+        return "none", 0.0
+    return max(drives.items(), key=lambda item: item[1])
+
+
 class DecisionEngine:
     """Sélectionne des intentions d'action à partir de l'état et des stimuli.
 
-    Depuis v0.8, un message n'implique jamais structurellement une réponse. Le semantic
-    frame entrant contribue à des activations concurrentes. Le silence est un candidat
-    de première classe, au même titre que parler, clarifier ou corriger sa propre sortie.
+    Le moteur ne décide jamais à partir d'une règle textuelle du type « une question exige
+    une réponse ». Les actes possibles sont mis en compétition à partir de pressions causales.
+    Une répétition de formulation n'est pas une interdiction de parler : elle peut influer sur
+    l'état, mais seule la compétition présente décide de parler, confirmer, clarifier ou se taire.
     """
 
     def __init__(self, primary_contact_id: str):
@@ -72,14 +79,32 @@ class DecisionEngine:
         motivation = float(state.get("motivation", 0.45))
         uncertainty = float(state.get("uncertainty", 0.2))
         approach = float(state.get("approach_drive", 0.46))
+        repetition_saturation = float(state.get("repetition_saturation", 0.06))
+
         reciprocity = _relation_value(relationship, "reciprocity", 0.5)
         safety = _relation_value(relationship, "safety", 0.5)
 
         initiative = float(personality.get("initiative", 0.5))
         directness = float(personality.get("directness", 0.5))
         coherence = float(personality.get("need_for_coherence", 0.5))
+        patience = float(personality.get("patience", 0.5))
+        assertiveness = float(personality.get("assertiveness", 0.5))
+        persistence = float(personality.get("persistence", 0.5))
 
         addressed = _clamp(addressed_to_self)
+
+        # Une forte saturation rend une réponse générique moins attractive, mais elle ne peut
+        # jamais constituer une interdiction. Une demande de confirmation, une correction ou
+        # une forte attente de réponse peut parfaitement justifier de redire la même chose.
+        repetition_drag = repetition_saturation * (
+            0.07 * (1.0 - response_expected)
+            + 0.04 * (1.0 - confirmation)
+        )
+        reaffirmation_drive = (
+            0.08 * confirmation * assertiveness
+            + 0.06 * correction * persistence
+            + 0.04 * response_expected * patience
+        )
 
         communicate = (
             0.11
@@ -95,6 +120,8 @@ class DecisionEngine:
             + 0.05 * motivation
             + 0.05 * dialogue_follow_up
             + 0.08 * addressed
+            + reaffirmation_drive
+            - repetition_drag
             - 0.08 * reaction_strength
             - 0.05 * dialogue_reaction
             - 0.04 * greeting_strength
@@ -105,8 +132,6 @@ class DecisionEngine:
         )
 
         if not has_reliable_basis and information > 0.35:
-            # L'absence de source n'interdit pas de parler : elle rend simplement plus probable
-            # une intention de reconnaître la limite plutôt qu'une réponse affirmative.
             communicate -= 0.05 * information
 
         clarify = (
@@ -131,12 +156,12 @@ class DecisionEngine:
             + 0.08 * warmth
             + 0.06 * reciprocity
             + 0.05 * addressed
+            + 0.05 * confirmation * assertiveness
+            - 0.04 * repetition_saturation * (1.0 - confirmation)
             - 0.10 * fatigue
             - 0.08 * avoidance
         )
 
-
-        # Le silence n'est pas une erreur ni un fallback : il possède sa propre utilité.
         silence = (
             0.22
             + 0.22 * fatigue
@@ -144,36 +169,43 @@ class DecisionEngine:
             + 0.18 * avoidance
             + 0.08 * irritation
             + 0.05 * hostility * (1.0 - safety)
+            + 0.05 * repetition_saturation * (1.0 - response_expected)
             - 0.20 * response_expected
             - 0.10 * social_contact
             - 0.10 * engagement
             - 0.06 * approach
             - 0.06 * addressed
+            - 0.05 * confirmation * persistence
         )
 
         if action_requested:
             communicate += 0.10 * explicit_request
 
+        causal_context = {
+            "origin": "external_stimulus",
+            "repetition_saturation": _clamp(repetition_saturation),
+            "reaffirmation_drive": _clamp(reaffirmation_drive),
+        }
         result = [
             CandidateAction(
                 "communicate", _clamp(communicate),
                 "L'expression du stimulus courant est suffisamment pertinente pour envisager une prise de parole.",
-                {"origin": "external_stimulus"},
+                dict(causal_context),
             ),
             CandidateAction(
                 "clarify", _clamp(clarify),
                 "L'ambiguïté ou l'incertitude rend une demande de clarification pertinente.",
-                {"origin": "external_stimulus"},
+                dict(causal_context),
             ),
             CandidateAction(
                 "acknowledge", _clamp(acknowledge),
                 "Le stimulus appelle surtout une reconnaissance ou un ajustement conversationnel.",
-                {"origin": "external_stimulus"},
+                dict(causal_context),
             ),
             CandidateAction(
                 "silence", _clamp(silence),
                 "Aucune prise de parole n'est suffisamment utile au regard de l'état actuel.",
-                {"origin": "external_stimulus"},
+                dict(causal_context),
             ),
         ]
         return sorted(result, key=lambda action: action.utility, reverse=True)
@@ -207,8 +239,6 @@ class DecisionEngine:
             - 0.14 * fatigue
             - 0.10 * inhibition
         )
-        # Une correction peut elle-même être imparfaite. Pour éviter une boucle auto-verbale,
-        # une seule correction spontanée est autorisée pour une même chaîne d'énonciation.
         if correction_depth >= 1:
             correction = 0.0
 
@@ -254,55 +284,118 @@ class DecisionEngine:
         contact_available: bool,
         reflection_available: bool,
     ) -> list[CandidateAction]:
-        """Intentions possibles en l'absence de nouveau message externe."""
+        """Intentions possibles en l'absence de nouveau message externe.
+
+        La prise de contact n'est plus un score opaque unique : ses pressions composantes sont
+        conservées dans le payload de la décision. Cela permet au reste du noyau de savoir si
+        Nora parle surtout par besoin social, curiosité, attachement ou engagement.
+        """
+        fatigue = float(state.get("fatigue", 0.2))
+        inhibition = float(state.get("inhibition", 0.15))
+        need_for_rest = float(state.get("need_for_rest", 0.2))
+        motivation = float(state.get("motivation", 0.45))
+        avoidance = float(state.get("avoidance_drive", 0.14))
+
         silence = (
-            0.30 + 0.25 * state.get("fatigue", 0.2) + 0.18 * state.get("inhibition", 0.15)
-            + 0.10 * state.get("need_for_rest", 0.2) - 0.08 * state.get("motivation", 0.45)
+            0.30 + 0.25 * fatigue + 0.18 * inhibition
+            + 0.10 * need_for_rest - 0.08 * motivation
         )
         result = [
             CandidateAction(
                 "silence", _clamp(silence),
-                "Aucune impulsion interne ne justifie actuellement d'action observable.", {},
+                "Aucune impulsion interne ne justifie actuellement d'action observable.",
+                {
+                    "origin": "autonomous_tick",
+                    "rest_pressure": _clamp(0.55 * fatigue + 0.30 * inhibition + 0.15 * need_for_rest),
+                },
             )
         ]
 
         if has_interacted and contact_available:
+            initiative_trait = float(personality.get("initiative", 0.5))
+            sociability = float(personality.get("sociability", 0.5))
+            curiosity_trait = float(personality.get("trait_curiosity", 0.5))
+            attachment_trait = float(personality.get("attachment_tendency", 0.5))
+            spontaneity = float(personality.get("spontaneity", 0.5))
+
+            drives = {
+                "social": _clamp(float(state.get("social_need", 0.3)) * (0.65 + 0.35 * sociability)),
+                "loneliness": _clamp(float(state.get("loneliness", 0.2)) * (0.70 + 0.30 * sociability)),
+                "curiosity": _clamp(float(state.get("curiosity_activation", 0.48)) * (0.60 + 0.40 * curiosity_trait)),
+                "attachment": _clamp(float(state.get("attachment_activation", 0.2)) * (0.60 + 0.40 * attachment_trait)),
+                "interest": _clamp(float(state.get("interest", 0.34))),
+                "engagement": _clamp(float(state.get("engagement", 0.38))),
+            }
+            dominant_motive, dominant_value = _dominant_motive(drives)
+
             contact = (
-                0.15
-                + 0.24 * personality.get("initiative", 0.5)
-                + 0.24 * state.get("social_need", 0.3)
-                + 0.16 * state.get("loneliness", 0.2)
-                + 0.12 * state.get("curiosity_activation", 0.48)
-                + 0.10 * state.get("attachment_activation", 0.2)
-                + 0.08 * state.get("interest", 0.34)
-                - 0.22 * state.get("fatigue", 0.2)
-                - 0.14 * state.get("inhibition", 0.15)
-                - 0.10 * state.get("avoidance_drive", 0.14)
+                0.10
+                + 0.18 * initiative_trait
+                + 0.08 * spontaneity
+                + 0.19 * drives["social"]
+                + 0.11 * drives["loneliness"]
+                + 0.17 * drives["curiosity"]
+                + 0.11 * drives["attachment"]
+                + 0.08 * drives["interest"]
+                + 0.06 * drives["engagement"]
+                - 0.22 * fatigue
+                - 0.14 * inhibition
+                - 0.10 * avoidance
             )
+            reason_by_motive = {
+                "social": "Le besoin social courant est la pression dominante vers une prise de contact spontanée.",
+                "loneliness": "L'écart relationnel courant est la pression dominante vers une reprise de contact.",
+                "curiosity": "La curiosité actuellement activée est la pression dominante vers une prise de contact spontanée.",
+                "attachment": "L'activation du lien relationnel est la pression dominante vers une reprise de contact.",
+                "interest": "L'intérêt courant est la pression dominante vers une reprise de l'échange.",
+                "engagement": "L'engagement courant est la pression dominante vers une reprise de l'échange.",
+            }
             result.append(CandidateAction(
                 "initiate_contact", _clamp(contact),
-                "L'état interne rend une prise de contact spontanée suffisamment utile.",
-                {"actor_id": self.primary_contact_id, "origin": "autonomous_tick"},
+                reason_by_motive.get(
+                    dominant_motive,
+                    "L'état interne rend une prise de contact spontanée suffisamment utile.",
+                ),
+                {
+                    "actor_id": self.primary_contact_id,
+                    "origin": "autonomous_tick",
+                    "dominant_motive": dominant_motive,
+                    "dominant_motive_value": round(dominant_value, 6),
+                    "drives": {name: round(value, 6) for name, value in drives.items()},
+                },
             ))
 
         if reflection_available:
+            reflection_drives = {
+                "uncertainty": _clamp(float(state.get("uncertainty", 0.2))),
+                "surprise": _clamp(float(state.get("surprise", 0.1))),
+                "boredom": _clamp(float(state.get("boredom", 0.2))),
+                "self_reflection": _clamp(float(personality.get("self_reflection", 0.5))),
+                "coherence": _clamp(float(personality.get("need_for_coherence", 0.5))),
+            }
+            dominant_reflection_motive, dominant_reflection_value = _dominant_motive(reflection_drives)
             reflection = (
                 0.12
-                + 0.18 * personality.get("self_reflection", 0.5)
-                + 0.24 * state.get("uncertainty", 0.2)
-                + 0.12 * state.get("surprise", 0.1)
-                + 0.10 * personality.get("need_for_coherence", 0.5)
-                + 0.08 * state.get("boredom", 0.2)
-                - 0.18 * state.get("fatigue", 0.2)
-                - 0.10 * state.get("cognitive_load", 0.18)
+                + 0.18 * reflection_drives["self_reflection"]
+                + 0.24 * reflection_drives["uncertainty"]
+                + 0.12 * reflection_drives["surprise"]
+                + 0.10 * reflection_drives["coherence"]
+                + 0.08 * reflection_drives["boredom"]
+                - 0.18 * fatigue
+                - 0.10 * float(state.get("cognitive_load", 0.18))
             )
             result.append(CandidateAction(
                 "reflect", _clamp(reflection),
-                "L'incertitude et le besoin de cohérence favorisent une réflexion interne.", {},
+                "Une pression interne de réflexion dépasse potentiellement l'intérêt du silence.",
+                {
+                    "origin": "autonomous_tick",
+                    "dominant_motive": dominant_reflection_motive,
+                    "dominant_motive_value": round(dominant_reflection_value, 6),
+                    "drives": {name: round(value, 6) for name, value in reflection_drives.items()},
+                },
             ))
         return sorted(result, key=lambda action: action.utility, reverse=True)
 
-    # Compatibilité de surface avec la v0.7.
     def candidates(
         self,
         personality: dict[str, float],

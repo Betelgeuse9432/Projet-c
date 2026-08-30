@@ -1,0 +1,36 @@
+name: Project C tests
+
+on:
+  push:
+    branches:
+      - main
+      - behavior/**
+      - feature/**
+      - refactor/**
+  pull_request:
+    branches:
+      - main
+      - behavior/causal-llm
+
+jobs:
+  unittest:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: Projet-C-v0.1.0
+    env:
+      PYTHONPATH: ${{ github.workspace }}/Projet-C-v0.1.0/src:${{ github.workspace }}/Projet-C-v0.1.0
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install test dependency
+        run: python -m pip install pytest
+
+      - name: Run test suite
+        run: python -m unittest discover -s tests -t . -p "test_*.py"

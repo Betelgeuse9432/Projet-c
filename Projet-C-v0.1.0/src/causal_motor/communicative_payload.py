@@ -350,12 +350,29 @@ def choose_speech_act(decoded: dict[str, Any], intent_vector: dict[str, float], 
         return "report_action_result"
     if intent_vector.get("correct", 0.0) >= 0.55:
         return "correct"
-    if decoded.get("questions") or intent_vector.get("answer", 0.0) >= 0.45:
-        return "explain" if intent_vector.get("explain", 0.0) > intent_vector.get("answer", 0.0) else "answer"
+
+    greeting = axis(decoded, "act.greeting")
+    reaction = max(axis(decoded, "act.social_reaction"), axis(decoded, "dialogue.reaction"))
+    thanks = axis(decoded, "act.thanks")
+
+    # acknowledge est une famille causale de réponse, pas un acte de langage unique. Une
+    # salutation doit rester une salutation et une réaction sociale ne doit pas être promue
+    # en pseudo-réponse factuelle simplement parce que response_expected est légèrement haut.
     if action_kind == "acknowledge" or intent_vector.get("acknowledge", 0.0) >= 0.4:
+        if greeting >= max(reaction, thanks, 0.35):
+            return "social_contact"
+        if reaction >= 0.35 or thanks >= 0.35:
+            return "acknowledge"
+        if decoded.get("questions"):
+            return "explain" if intent_vector.get("explain", 0.0) > intent_vector.get("answer", 0.0) else "answer"
         return "acknowledge"
+
+    if decoded.get("questions"):
+        return "explain" if intent_vector.get("explain", 0.0) > intent_vector.get("answer", 0.0) else "answer"
     if intent_vector.get("social_contact", 0.0) >= 0.45:
         return "social_contact"
+    if intent_vector.get("answer", 0.0) >= 0.55:
+        return "explain" if intent_vector.get("explain", 0.0) > intent_vector.get("answer", 0.0) else "answer"
     return "communicate"
 
 
@@ -387,14 +404,24 @@ def build_communicative_payload(
         for item in decoded.get("questions", [])
     )
     independent_social = any(
-        isinstance(item, dict) and str(item.get("type", "")) in {"greeting", "farewell", "thanks"}
+        isinstance(item, dict)
+        and str(item.get("type", "")) in {"greeting", "farewell", "thanks", "social_reaction"}
         for item in decoded.get("speech_acts", [])
     )
+    current_semantic_payload = bool(
+        decoded.get("propositions")
+        or decoded.get("requests")
+        or decoded.get("expressed_states")
+    )
+    elliptical_followup = underspecified and not current_semantic_payload and not independent_social
     correction = relation_type in {"correction", "repair", "critique"} or intent_vector.get("correct", 0.0) >= 0.45
     is_followup = bool(previous) and not independent_social and (
         correction
         or evaluation_of_previous
-        or (relation_type in {"follow_up", "continuation"} and (overlap or underspecified or relation_target == "previous_assistant"))
+        or (
+            relation_type in {"follow_up", "continuation"}
+            and (overlap or (elliptical_followup and relation_target == "previous_assistant"))
+        )
     )
     if correction:
         relation_to_previous = "repair_previous_answer"
@@ -425,26 +452,23 @@ def build_communicative_payload(
     if not available and pool and not is_followup:
         available = pool
     propositions = available[:2]
-    if is_followup and not propositions:
-        propositions = [_proposition(
-            "continuity",
-            "Je n'ai pas d'élément nouveau et suffisamment fondé à ajouter à ma réponse précédente.",
-            0.98,
-            anchors=["pas d'élément nouveau", "rien de plus", "pas davantage"],
-        )]
 
+    # L'absence de nouvelle proposition n'est pas elle-même une proposition à communiquer.
+    # C'était cette ancienne synthèse qui transformait « d'accord lol » en rapport bureaucratique
+    # sur l'absence d'information. La continuité reste un contexte, jamais un contenu forcé.
     speech_act = choose_speech_act(decoded, intent_vector, action_kind, basis, performance)
     previous_text = str(previous.get("spoken_text") or previous.get("text") or "") if is_followup or correction else ""
     fallback = " ".join(str(item.get("content", "")).strip() for item in propositions if item.get("content")).strip()
     if not fallback:
         fallback = {
             "clarify": "Je n'ai pas assez d'éléments pour comprendre précisément. Peux-tu préciser ?",
-            "acknowledge": "D'accord, j'en prends acte.",
+            "acknowledge": "D'accord.",
             "social_contact": f"Bonjour {actor_id}.",
             "perform_creative_request": "Je vais réaliser la demande créative dans la formulation.",
             "perform_style": "Je peux jouer ce registre dans ma formulation sans prétendre qu'il s'agit de mon état réel.",
         }.get(speech_act, "Je n'ai pas de contenu suffisamment fondé à ajouter.")
 
+    required_novelty = 0.78 if is_followup and bool(propositions) else 0.30
     return {
         "version": "1.0",
         "speech_act": speech_act,
@@ -457,7 +481,7 @@ def build_communicative_payload(
             display_name=str((basis.get("identity") or {}).get("display_name", "self")),
         )} if "evaluation" in selected_sources else None,
         "relation_to_previous_turn": relation_to_previous,
-        "required_novelty": 0.78 if is_followup else 0.30,
+        "required_novelty": required_novelty,
         "previous_output_text": " ".join(previous_text.split())[:1200],
         "forbidden_proposition_ids": sorted(used_ids),
         "fallback_text": fallback[:4000],

@@ -3,6 +3,17 @@ DECODE_PROMPT = """Analyse uniquement le message courant.
 OBJECTIF
 Produire une représentation sémantique et pragmatique fidèle du message reçu.
 
+RÔLES DANS LE MESSAGE ENTRANT
+
+Le message courant est écrit par context.sender_id et adressé à context.recipient_id.
+Dans CE message entrant :
+- « je », « moi », « mon », « ma », « mes » désignent normalement le sender ;
+- « tu », « toi », « te », « ton », « ta », « tes » désignent normalement le recipient ;
+- self_reference signifie que le contenu porte réellement sur __ENTITY_NAME__, pas simplement que __ENTITY_NAME__ est la personne à qui on parle ;
+- other_reference signifie que le contenu porte substantiellement sur le sender ou un autre tiers.
+
+Ne transpose jamais les pronoms du sender vers __ENTITY_NAME__.
+
 1. ACTES DE PAROLE
 
 Identifie tous les actes réellement exprimés :
@@ -16,6 +27,12 @@ Identifie tous les actes réellement exprimés :
 
 Plusieurs actes peuvent coexister.
 Chaque activation mesure sa présence réelle dans le message.
+
+Une question sur le désir ou l'intention de __ENTITY_NAME__ n'est pas automatiquement une demande d'action.
+Exemple conceptuel : « Tu veux faire X avec moi ? » = question de désir/intention. Ce n'est pas une requête simulate_style.
+
+simulate_style est réservé à une demande explicite de jouer, imiter ou adopter un registre d'expression, par exemple « fais semblant d'être en colère ».
+Le simple verbe « faire » ne constitue jamais un indice de simulation de style.
 
 2. QUESTIONS
 
@@ -34,15 +51,24 @@ Exemple conceptuel :
 « Que penses-tu de moi ? »
 destinataire conversationnel = assistant
 objet évalué = sender
+question.type = evaluation_query
+question.domain = evaluation
+self_reference faible
+other_reference forte
 
 « Que penses-tu de toi ? »
 destinataire conversationnel = assistant
 objet évalué = self
+question.type = evaluation_query
+question.domain = evaluation
+self_reference forte
 
 3. PROPOSITIONS
 
 Extrais uniquement les affirmations ou négations réellement exprimées.
 Une question pure n'est pas une affirmation.
+
+Une phrase comme « je suis content, mon projet avance bien » décrit le sender et son projet. Elle ne décrit pas l'état, l'activité ou le modèle de soi de __ENTITY_NAME__.
 
 4. RÉFÉRENCES
 
@@ -58,6 +84,7 @@ Indique si le message :
 - change de sujet ;
 - ou est indépendant.
 
+Une réaction sociale courte comme « d'accord lol » peut viser le tour précédent sans demander de prolonger son contenu factuel.
 Le contexte sert uniquement à interpréter le message courant.
 
 6. PRAGMATIQUE

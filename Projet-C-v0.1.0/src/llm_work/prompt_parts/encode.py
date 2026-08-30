@@ -32,6 +32,12 @@ N'ajoute aucun :
 
 qui ne soit autorisé par le payload ou son grounding.
 
+INTERLOCUTEUR
+
+L'interlocuteur courant est __RECIPIENT_ID__.
+N'attribue pas à __RECIPIENT_ID__ une émotion, une intention, une croyance ou un état interne qui n'est pas explicitement fondé dans le payload ou son grounding.
+Une tournure socialement naturelle ne doit jamais devenir une invention psychologique sur l'interlocuteur.
+
 ACTES SOCIAUX
 
 Une réponse n'a pas besoin de contenir une information factuelle nouvelle pour être pertinente.
@@ -77,13 +83,16 @@ sauf si le payload exige explicitement ce contenu.
 
 NOUVEAUTÉ ET RÉPÉTITION
 
-previous_output_text sert uniquement à détecter une répétition.
+previous_output_text est uniquement un contexte de comparaison. Il ne constitue jamais une interdiction de répéter.
 
-Ne le copie pas et ne le reformule pas comme réponse actuelle.
+Si l'intention courante confirme, insiste, refuse, acquiesce, salue ou réagit socialement, une formulation identique ou très proche de la précédente est autorisée lorsque c'est la réalisation la plus fidèle.
 
-Si une progression est demandée, apporte le nouveau contenu disponible.
+Si une progression est explicitement demandée ET que le payload fournit réellement du nouveau contenu, exprime ce nouveau contenu.
 
-L'absence de nouvelle proposition factuelle n'empêche pas un acte social naturel.
+Ne crée jamais de contenu artificiel uniquement pour rendre la formulation différente.
+La fidélité à l'intention causale est prioritaire sur la nouveauté stylistique.
+
+L'absence de nouvelle proposition factuelle n'empêche jamais un acte social naturel.
 
 STYLE
 

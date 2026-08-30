@@ -42,15 +42,21 @@ def build_prompt(
         or request.get("subject_id")
         or "l'entité"
     )
+    recipient_id = str(
+        context.get("recipient_id")
+        or context.get("sender_id")
+        or "l'interlocuteur"
+    )
 
     system_prompt = SYSTEM_PROMPT.replace(
         "__ENTITY_NAME__",
         entity_name,
     )
 
-    instruction = instruction.replace(
-        "__ENTITY_NAME__",
-        entity_name,
+    instruction = (
+        instruction
+        .replace("__ENTITY_NAME__", entity_name)
+        .replace("__RECIPIENT_ID__", recipient_id)
     )
 
     if task == "encode_message":
@@ -72,9 +78,7 @@ def build_prompt(
         payload = {
             "task": task,
             "intention": compact_for_encode(intent),
-            "recipient": str(
-                context.get("recipient_id") or ""
-            ),
+            "recipient": recipient_id,
             "entity": entity_name,
         }
 
