@@ -42,16 +42,28 @@ def _has_anchor(text: str, anchor: str) -> bool:
 
 
 def blocking_expression_violations(violations: list[str]) -> list[str]:
-    """Sous-ensemble qui doit empêcher une sortie infidèle d’atteindre l’entité."""
+    """Sous-ensemble qui protège la fidélité sémantique sans censurer l'agence de parole.
+
+    La répétition et l'absence de progression restent des diagnostics observables, mais elles
+    ne peuvent plus annuler une intention déjà choisie par le moteur causal. Si Nora décide
+    de confirmer, insister ou répéter, le codec doit pouvoir réaliser cette intention.
+    """
     blocking_codes = {
-        "empty_answer", "missing_selected_content", "unsupported_claim",
-        "semantic_repetition", "failed_followup_progression", "speech_act_mismatch",
+        "empty_answer",
+        "missing_selected_content",
+        "unsupported_claim",
+        "speech_act_mismatch",
     }
     return [item for item in violations if item.split(":", 1)[0] in blocking_codes]
 
 
 def expression_violations(request: dict[str, Any], output: dict[str, Any]) -> list[str]:
-    """Vérifie les limites sémantiques décidées par entité, sans appeler de LLM."""
+    """Vérifie les limites sémantiques décidées par entité, sans appeler de LLM.
+
+    Certains diagnostics décrivent la forme du comportement sans l'interdire. En particulier,
+    semantic_repetition et failed_followup_progression sont des signaux pour l'auto-observation
+    et le débogage, pas des veto sur la parole décidée par le noyau.
+    """
     text = _normalized(str(output.get("text", "")))
     claim_text = text
     for safe_statement in (
@@ -190,8 +202,6 @@ def expression_violations(request: dict[str, Any], output: dict[str, Any]) -> li
         if not _contains_any(text, performance_markers):
             violations.append("missing_selected_content: simulation émotionnelle non distinguée de l'état interne")
 
-    # Évite qu'une négation soit capturée par une formulation artificiellement
-    # séparée du verbe dans les contrôles simples ci-dessus.
     if re.search(r"je\s+(?:suis|serais)\s+veritablement\s+conscien", text):
         violations.append("unsupported_claim: affirmation explicite de conscience véritable")
 
