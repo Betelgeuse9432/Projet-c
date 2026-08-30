@@ -102,7 +102,9 @@ class DecoderPolicy:
             result["speech_acts"] = [{"type": "greeting", "subtype": "", "target": "assistant", "strength": 1.0, "confidence": 1.0}]
             result["primary_act"] = 0
             result["questions"] = []
-            result["requests"] = []
+            # Conserver les requêtes décodées ici est volontaire : une requête hallucinéee par
+            # le codec doit encore atteindre la frontière d'autorisation, où ActionBus peut la
+            # rejeter comme non confirmée par le texte brut. L'effacer ici masquerait le défaut.
             result["propositions"] = []
             intent = {key: 0.0 for key in result.get("intent_axes", {})}
             if intent:
