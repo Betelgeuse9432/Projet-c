@@ -57,8 +57,8 @@ def raw_content_scores(decoded: dict[str, Any], recent_decisions: list[dict[str,
     """Projection continue du stimulus vers les contenus possibles de l’entité.
 
     Une dimension n'est pas une route. Elle reçoit une activation à partir de la structure
-    linguistique et des axes continus. Les follow-ups faibles peuvent hériter d'une partie du
-    foyer sémantique précédent, sans recopier le texte précédent.
+    linguistique et des axes continus. Les follow-ups réellement elliptiques peuvent hériter
+    d'une partie du foyer précédent, sans recopier le texte précédent.
     """
     recent_decisions = recent_decisions or []
     scores = {
@@ -95,6 +95,11 @@ def raw_content_scores(decoded: dict[str, Any], recent_decisions: list[dict[str,
         and str(item.get("aspect", "")).strip().casefold() in {"name", "display_name", "nom", "own_name"}
         for item in decoded.get("questions", [])
     )
+    # Un domaine self_model produit par le codec n'est pas suffisant à lui seul. Le contenu
+    # doit réellement porter sur l'entité. Cela évite qu'une question adressée à Nora mais
+    # portant sur le sender ouvre automatiquement le modèle de soi de Nora.
+    self_gate = _clamp(self_ref * (1.0 - 0.85 * other_ref))
+
     # Une évaluation centrée sur l’entité peut mobiliser son modèle de soi. Le critère est
     # d'abord la cible sémantique explicite. Pour les anciens décodages dont aspect reste
     # générique, une forte auto-référence sans référence concurrente à autrui conserve la
@@ -116,19 +121,33 @@ def raw_content_scores(decoded: dict[str, Any], recent_decisions: list[dict[str,
     )
 
     self_evaluation_bridge = (
-        axis(decoded, "question_domain.evaluation") * self_ref * 0.72
+        axis(decoded, "question_domain.evaluation") * self_gate * 0.72
         if explicit_self_evaluation or generic_self_evaluation
         else 0.0
     )
-    scores["identity"] = _clamp(identity_q * max(0.65, self_ref)) if name_only else 0.0
-    scores["self_model"] = _clamp(max(self_model_q * max(0.55, self_ref), self_evaluation_bridge)) if not name_only else 0.0
+    scores["identity"] = _clamp(identity_q * self_gate) if name_only else 0.0
+    scores["self_model"] = _clamp(max(self_model_q * self_gate, self_evaluation_bridge)) if not name_only else 0.0
 
-    # Continuité paramétrique : un follow-up sous-spécifié hérite du foyer précédent,
-    # mais seulement dans la mesure où le stimulus courant n'apporte pas déjà un foyer fort.
+    # Continuité paramétrique : on n'hérite du foyer précédent que pour un vrai tour
+    # elliptique. Une nouvelle proposition, un état explicitement exprimé par le sender,
+    # une requête ou une réaction sociale constituent déjà un contenu courant et coupent
+    # cette propagation. Sinon une phrase comme « mon projet avance » finit absurdement
+    # par réactiver le self_model de la réponse précédente.
     continuity = max(axis(decoded, "dialogue.follow_up"), axis(decoded, "dialogue.continuation"))
+    current_payload = bool(
+        decoded.get("propositions")
+        or decoded.get("requests")
+        or decoded.get("expressed_states")
+    )
+    social_turn = max(
+        axis(decoded, "act.greeting"),
+        axis(decoded, "act.social_reaction"),
+        axis(decoded, "act.thanks"),
+        axis(decoded, "dialogue.reaction"),
+    ) >= 0.45
     strongest = max(scores.values(), default=0.0)
     continuity_gain = _clamp(continuity * max(0.0, 0.68 - strongest) / 0.68)
-    if continuity_gain > 0.0:
+    if continuity_gain > 0.0 and not current_payload and not social_turn:
         prior = _previous_content_prior(recent_decisions)
         for name, previous in prior.items():
             if name in scores:
