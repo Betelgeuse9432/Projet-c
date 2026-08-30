@@ -1,0 +1,106 @@
+<!doctype html>
+
+<html lang="fr">
+<head>
+    <meta charset="utf-8">
+
+    <meta
+        name="viewport"
+        content="width=device-width, initial-scale=1"
+    >
+
+    <title>Projet C</title>
+
+    <link
+        rel="stylesheet"
+        href="/chat.css"
+    >
+</head>
+
+<body>
+    <div class="app">
+        <aside class="sidebar">
+            <header class="sidebar-header">
+                <div class="project-logo">C</div>
+
+                <div>
+                    <div class="project-name">
+                        Projet C
+                    </div>
+
+                    <div class="project-subtitle">
+                        Conversations
+                    </div>
+                </div>
+            </header>
+
+            <nav
+                id="conversation-list"
+                class="conversation-list"
+                aria-label="Conversations"
+            >
+            </nav>
+        </aside>
+
+        <main class="chat">
+            <header class="chat-header">
+                <div
+                    id="chat-avatar"
+                    class="avatar"
+                >
+                    N
+                </div>
+
+                <div class="chat-heading">
+                    <div
+                        id="chat-title"
+                        class="chat-title"
+                    >
+                        Nora
+                    </div>
+
+                    <div
+                        id="chat-status"
+                        class="chat-status"
+                    >
+                        Conversation privée
+                    </div>
+                </div>
+            </header>
+
+            <section
+                id="message-area"
+                class="message-area"
+                aria-live="polite"
+            >
+                <div class="empty-state">
+                    Chargement de la conversation…
+                </div>
+            </section>
+
+            <form
+                id="message-form"
+                class="message-form"
+            >
+                <textarea
+                    id="message-input"
+                    rows="1"
+                    maxlength="4000"
+                    placeholder="Écrire un message…"
+                    aria-label="Message"
+                ></textarea>
+
+                <button
+                    id="send-button"
+                    type="submit"
+                    aria-label="Envoyer"
+                >
+                    ➜
+                </button>
+            </form>
+        </main>
+    </div>
+
+    <script src="/chat.js"></script>
+</body>
+</html>
