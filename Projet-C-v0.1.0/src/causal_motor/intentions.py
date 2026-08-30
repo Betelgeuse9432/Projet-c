@@ -317,11 +317,57 @@ class IntentionEngine:
             may_ask = False
         required = ["express_the_selected_internal_intention_about_the_current_stimulus"]
         if kind == "clarify":
-            required.append("ask_only_for_the_missing_or_ambiguous_information")
+            required.append(
+                "ask_only_for_the_missing_or_ambiguous_information"
+            )
+
         elif kind == "acknowledge":
-            required.append("acknowledge_the_current_stimulus_without_forcing_a_new_topic")
+            greeting_strength = axis(
+                decoded,
+                "act.greeting",
+            )
+
+            reaction_strength = max(
+                axis(decoded, "act.social_reaction"),
+                axis(decoded, "dialogue.reaction"),
+            )
+
+            thanks_strength = axis(
+                decoded,
+                "act.thanks",
+            )
+
+            if greeting_strength >= max(
+                reaction_strength,
+                thanks_strength,
+                0.35,
+            ):
+                required.append(
+                    "respond_to_the_greeting_with_a_short_natural_greeting"
+                )
+
+            elif thanks_strength >= max(
+                reaction_strength,
+                0.35,
+            ):
+                required.append(
+                    "respond_to_the_thanks_naturally_without_adding_unrelated_information"
+                )
+
+            elif reaction_strength >= 0.35:
+                required.append(
+                    "respond_naturally_to_the_social_reaction_without_turning_it_into_an_information_report"
+                )
+
+            else:
+                required.append(
+                    "acknowledge_the_current_stimulus_without_forcing_a_new_topic"
+                )
+
         else:
-            required.append("address_the_current_stimulus_using_only_authorized_internal_sources")
+            required.append(
+                "address_the_current_stimulus_using_only_authorized_internal_sources"
+            )
 
         if creative:
             required.append("produce_the_requested_creative_material")

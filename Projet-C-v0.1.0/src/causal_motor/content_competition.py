@@ -102,12 +102,12 @@ def raw_content_scores(decoded: dict[str, Any], recent_decisions: list[dict[str,
         for item in decoded.get("questions", [])
         if isinstance(item, dict) and str(item.get("domain", "")) == "evaluation"
     }
-    explicit_non_self_evaluation = bool(evaluation_aspects & {
-        "previous_topic", "previous_event", "sender", "interlocutor",
-    })
+    explicit_self_evaluation = "self" in evaluation_aspects
+
     self_evaluation_bridge = (
         axis(decoded, "question_domain.evaluation") * self_ref * 0.72
-        if not explicit_non_self_evaluation else 0.0
+        if explicit_self_evaluation
+        else 0.0
     )
     scores["identity"] = _clamp(identity_q * max(0.65, self_ref)) if name_only else 0.0
     scores["self_model"] = _clamp(max(self_model_q * max(0.55, self_ref), self_evaluation_bridge)) if not name_only else 0.0
