@@ -1,0 +1,6 @@
+{
+  "model_definition": "../shared/causal_model/model.json",
+  "model_history_directory": "../shared/causal_model/history",
+  "capabilities_definition": "../shared/capabilities/capabilities.json",
+  "llm_contracts": "../shared/contracts/llm_tasks.json"
+}

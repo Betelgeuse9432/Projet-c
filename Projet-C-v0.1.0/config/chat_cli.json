@@ -1,0 +1,7 @@
+{
+  "principal_id": "horizon",
+  "default_entity_id": "nora",
+  "default_mode": "private",
+  "timeout_seconds": 180.0,
+  "poll_seconds": 0.1
+}

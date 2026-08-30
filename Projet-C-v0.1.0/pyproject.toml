@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "project-c"
+version = "0.1.0"
+description = "Runtime causal multi-entités avec services de transport et codec LLM séparés"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.scripts]
+project-c = "project_runtime.cli:main"
+project-c-chat = "chat_cli.__main__:main"
+project-c-llm = "llm_work.cli:main"
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["causal_motor*", "codec_protocol*", "llm_work*", "la_poste*", "project_schema*", "project_runtime*", "chat_cli*"]

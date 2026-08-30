@@ -1,0 +1,15 @@
+{
+  "engine_id": "project-c.llm-work",
+  "ollama_url": "http://127.0.0.1:11434",
+  "model": "qwen3:8b",
+  "poll_seconds": 0.5,
+  "request_timeout_seconds": 180.0,
+  "keep_alive": "10m",
+  "context_tokens": 16384,
+  "max_prompt_characters": 80000,
+  "errors_directory": "../runtime/llm_work/errors",
+  "project_registry": "../project.json",
+  "max_jobs_per_cycle": 8,
+  "max_attempts_per_job": 5,
+  "claim_stale_seconds": 900
+}

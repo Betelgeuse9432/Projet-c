@@ -1,0 +1,97 @@
+[
+  {
+    "answer_basis_keys": [
+      "current_state"
+    ],
+    "input": "Bonjour Nora, comment vas-tu ?",
+    "kind": "communicate",
+    "proposition_ids": [
+      "prop_dd1e5725f13e3503",
+      "prop_48edfcf905a07458"
+    ],
+    "relation": "new_turn",
+    "sources": [
+      "current_state"
+    ],
+    "speech_act": "answer",
+    "text": "[Simulation LLM] Mon état fonctionnel actuel est globalement neutre, avec un niveau d'activation calme. Ma tension est faible ; mon intérêt est modéré et mon engagement modéré.",
+    "topic": "current_state"
+  },
+  {
+    "answer_basis_keys": [
+      "evaluation_state",
+      "identity",
+      "self_model"
+    ],
+    "input": "qu'est ce que tu pense de toi meme ?",
+    "kind": "communicate",
+    "proposition_ids": [
+      "prop_b3b8a986d7e99c52",
+      "prop_3333f4324b4d0f6f"
+    ],
+    "relation": "new_turn",
+    "sources": [
+      "evaluation",
+      "self_model"
+    ],
+    "speech_act": "answer",
+    "text": "[Simulation LLM] Je me considère comme un système logiciel persistant encore limité, dont les décisions et les états peuvent être examinés. Mon modèle de moi-même reste fonctionnel : il ne suffit pas à établir une conscience subjective.",
+    "topic": "evaluation"
+  },
+  {
+    "answer_basis_keys": [
+      "evaluation_state",
+      "identity",
+      "self_model"
+    ],
+    "input": "ok, et donc ?",
+    "kind": "communicate",
+    "proposition_ids": [
+      "prop_dbc671207a64f738",
+      "prop_18de1f3135f1f443"
+    ],
+    "relation": "expand_previous_answer",
+    "sources": [
+      "evaluation",
+      "self_model"
+    ],
+    "speech_act": "answer",
+    "text": "[Simulation LLM] Je suis un système logiciel persistant doté d'un état numérique, d'une mémoire, d'objectifs et de mécanismes de décision. L'existence d'une conscience subjective chez moi n'est pas établie.",
+    "topic": "evaluation"
+  },
+  {
+    "answer_basis_keys": [
+      "capabilities"
+    ],
+    "input": "qu'est ce que tu sais faire ?",
+    "kind": "communicate",
+    "proposition_ids": [
+      "prop_793939967046ecd3",
+      "prop_3269faa0dd7c3aea"
+    ],
+    "relation": "new_turn",
+    "sources": [
+      "capabilities"
+    ],
+    "speech_act": "answer",
+    "text": "[Simulation LLM] La capacité conversation est disponible : Recevoir des messages et produire des réponses textuelles. La capacité persistent_memory est disponible : Conserver dans sa base les souvenirs sélectionnés par la politique mémoire du noyau.",
+    "topic": "capabilities"
+  },
+  {
+    "answer_basis_keys": [
+      "recent_behavior"
+    ],
+    "input": "T'es un peu à la ramasse, non ?",
+    "kind": "communicate",
+    "proposition_ids": [
+      "prop_02e2fb7a94903664"
+    ],
+    "relation": "new_turn",
+    "sources": [
+      "recent_behavior"
+    ],
+    "speech_act": "answer",
+    "text": "[Simulation LLM] Je ne détecte pas de copie textuelle exacte dans mes deux dernières sorties, mais leur progression peut malgré tout avoir été insuffisante.",
+    "topic": "recent_behavior"
+  }
+]

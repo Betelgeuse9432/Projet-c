@@ -1,0 +1,22 @@
+{
+  "schema_version": "1.0",
+  "entity_id": "nora",
+  "display_name": "Nora",
+  "primary_contact_id": "horizon",
+  "interpreter_id": "projet-n.nora.interpreter",
+  "genesis": "genesis.json",
+  "database": "data/entity.db",
+  "causal_timing": {
+    "tick_seconds": 30,
+    "consolidation_interval_seconds": 86400,
+    "integration_step_minutes": 15.0,
+    "maximum_elapsed_hours": 8760.0,
+    "initiative_cooldown_seconds": 1800,
+    "action_threshold": 0.5,
+    "expectation_default_min_seconds": 300,
+    "expectation_default_max_seconds": 21600,
+    "snapshot_memory_limit": 8,
+    "dialogue_context_limit": 8,
+    "history_recall_limit": 16
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "protocol_version": "3.4",
+  "tasks": {
+    "decode_message": {
+      "contract_version": "3.4",
+      "purpose": "Transformer le message courant en représentation sémantique hybride : structure symbolique riche + coordonnées continues d’intention, ensuite projetées déterministement en vecteur paramétrique exploitable par le noyau ; sans apprécier, mémoriser, décider ou agir."
+    },
+    "encode_message": {
+      "contract_version": "2.4",
+      "purpose": "Transformer en langage humain le communicative_payload concret et l'intention paramétrique 34D déjà produits par N. Le codec ne choisit ni les propositions, ni un nouveau domaine, ni l'action, l'objectif ou le destinataire.",
+      "output": {
+        "text": "texte français non vide, 4000 caractères maximum"
+      }
+    }
+  }
+}
