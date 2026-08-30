@@ -284,7 +284,7 @@ function Ensure-ConfiguredModel {
 function Test-ProjectImports {
     $code = Invoke-ProjectPython -Arguments @(
         "-c",
-        "import causal_motor, codec_protocol, la_poste, llm_work, project_runtime, project_schema, chat_cli; print('Imports Projet C : OK')"
+        "import causal_motor, codec_protocol, la_poste, llm_work, project_runtime, project_schema, chat_cli, chat_ui; print('Imports Projet C : OK')"
     )
     return ($code -eq 0)
 }
@@ -502,12 +502,13 @@ function Launch-ProjectC {
     }
 
     Write-Host ""
-    Write-Host "[Projet C] Ouverture du chat. Le worker LLM tourne dans une autre fenêtre." -ForegroundColor Green
-    Write-Host "[Projet C] À la fermeture du chat, le worker lancé ici sera arrêté automatiquement." -ForegroundColor DarkGray
+    Write-Host "[Projet C] Ouverture du chat dans le navigateur." -ForegroundColor Green
+    Write-Host "[Projet C] Le worker LLM tourne dans une autre fenêtre." -ForegroundColor DarkGray
+    Write-Host "[Projet C] Ctrl+C dans cette fenêtre pour arrêter Projet C." -ForegroundColor DarkGray
     Write-Host ""
 
     try {
-        Invoke-ProjectPython -Arguments @("-m", "chat_cli", "--project", "project.json") | Out-Null
+        Invoke-ProjectPython -Arguments @("-m", "chat_ui", "--project", "project.json") | Out-Null
     } finally {
         Stop-LlmWorker -Worker $worker
     }
