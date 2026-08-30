@@ -25,7 +25,7 @@ avec :
 
 - `u` est la direction de l'intention dans l'hypersphère ;
 - `r` est l'intensité globale ;
-- `p` est le point dans la boule unité effectivement stocké dans `values`.
+- `p` est le point dans la boule unité effectivement stocké dans `parametric_intent.hyperspace.values`.
 
 Une intention nulle possède une direction nulle et un rayon nul.
 
@@ -33,7 +33,7 @@ Cette séparation permet à deux intentions de même nature mais d'intensité di
 
 ## Dimensions
 
-La première version v3 possède 174 axes interprétables répartis en neuf sous-espaces :
+La première version v3 possède 174 axes interprétables dans `HYPER_INTENT_AXES`, répartis en neuf sous-espaces :
 
 | Groupe | Dimensions | Rôle |
 | --- | ---: | --- |
@@ -51,7 +51,7 @@ Le nombre 174 n'est pas considéré comme définitif. La structure est conçue p
 
 ## Séparation intention / contenu
 
-Le contenu sémantique n'est plus considéré comme une dimension de l'intention géométrique.
+Le contenu sémantique n'est plus considéré comme une dimension de l'hypersphère d'intention.
 
 Les anciennes activations telles que :
 
@@ -62,7 +62,7 @@ content_self_model
 content_evaluation
 ```
 
-restent disponibles pour la compétition de contenu, mais ne font plus partie de `OUTPUT_INTENT_AXES`.
+restent disponibles pour la compétition de contenu, mais ne font pas partie de `HYPER_INTENT_AXES`.
 
 La chaîne cible est :
 
@@ -90,19 +90,24 @@ Le codec reçoit donc la nature de ce que Nora cherche à faire communicativemen
 
 ## Compatibilité transitoire
 
-Le moteur historique produit encore des axes grossiers tels que :
+Le moteur historique produit encore un paquet de 34 axes avec 18 dimensions de contrôle/action et 16 dimensions de contenu. Cette vue reste exposée temporairement dans :
 
 ```text
-answer
-ask
-explain
-confirm
-correct
-social_contact
-initiative
+parametric_intent.axes
+parametric_intent.values
+OUTPUT_INTENT_AXES
 ```
 
-`build_output_intent_vector()` projette actuellement ces axes vers la géométrie v3 afin que la migration puisse être progressive.
+Elle existe uniquement pour ne pas casser en une fois les consommateurs historiques et les tests de compatibilité.
+
+Le véritable espace v3 est stocké dans :
+
+```text
+parametric_intent.hyperspace
+HYPER_INTENT_AXES
+```
+
+`build_output_intent_vector()` projette actuellement les axes grossiers historiques vers la géométrie v3 afin que la migration puisse être progressive.
 
 Exemples :
 
@@ -137,7 +142,7 @@ La projection des axes historiques est donc un pont de migration, pas la représ
 
 ## Représentation stockée
 
-`parametric_intent` v3 contient :
+`parametric_intent.hyperspace` contient :
 
 - `raw_values` : activations causales avant normalisation ;
 - `direction` : vecteur unitaire ;
@@ -146,11 +151,11 @@ La projection des axes historiques est donc un pont de migration, pas la représ
 - `group_norms` : activation agrégée de chaque sous-espace ;
 - `dominant_axes` : axes les plus actifs pour diagnostic et compaction.
 
-`output_axis()` lit les activations brutes afin que les anciennes comparaisons de seuil conservent leur sens pendant la migration.
+`output_axis()` sait lire les axes fins v3 et conserve des alias temporaires vers les anciens noms afin que la migration reste progressive.
 
 ## Similarité
 
-`intent_similarity(a, b)` calcule la similarité cosinus des directions. Elle compare la nature des intentions indépendamment de leur intensité.
+`intent_similarity(a, b)` calcule la similarité cosinus des directions v3. Elle compare la nature des intentions indépendamment de leur intensité.
 
 Cela rend possible l'étude de trajectoires causales :
 
