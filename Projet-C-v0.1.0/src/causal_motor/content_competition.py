@@ -86,6 +86,7 @@ def raw_content_scores(decoded: dict[str, Any], recent_decisions: list[dict[str,
         scores["recent_behavior"] = max(scores["recent_behavior"], 0.96)
 
     self_ref = axis(decoded, "intent.self_reference")
+    other_ref = axis(decoded, "intent.other_reference")
     identity_q = axis(decoded, "question_type.identity_query")
     self_model_q = axis(decoded, "question_domain.self_model")
     name_only = any(
@@ -94,19 +95,29 @@ def raw_content_scores(decoded: dict[str, Any], recent_decisions: list[dict[str,
         and str(item.get("aspect", "")).strip().casefold() in {"name", "display_name", "nom", "own_name"}
         for item in decoded.get("questions", [])
     )
-    # Une évaluation explicitement centrée sur l’entité peut mobiliser son modèle de soi. Une
-    # évaluation du sujet précédent ou de l'interlocuteur ne le peut pas : target=assistant
-    # indique souvent le destinataire grammatical, pas l'objet évalué.
+    # Une évaluation centrée sur l’entité peut mobiliser son modèle de soi. Le critère est
+    # d'abord la cible sémantique explicite. Pour les anciens décodages dont aspect reste
+    # générique, une forte auto-référence sans référence concurrente à autrui conserve la
+    # compatibilité. Une cible explicite sender/interlocutor/previous bloque ce pont.
     evaluation_aspects = {
         str(item.get("aspect", "")).strip().casefold()
         for item in decoded.get("questions", [])
         if isinstance(item, dict) and str(item.get("domain", "")) == "evaluation"
     }
     explicit_self_evaluation = "self" in evaluation_aspects
+    explicit_non_self_evaluation = bool(evaluation_aspects & {
+        "sender", "interlocutor", "previous_topic", "previous_event",
+    })
+    generic_self_evaluation = (
+        not explicit_non_self_evaluation
+        and not explicit_self_evaluation
+        and self_ref >= 0.75
+        and other_ref <= 0.35
+    )
 
     self_evaluation_bridge = (
         axis(decoded, "question_domain.evaluation") * self_ref * 0.72
-        if explicit_self_evaluation
+        if explicit_self_evaluation or generic_self_evaluation
         else 0.0
     )
     scores["identity"] = _clamp(identity_q * max(0.65, self_ref)) if name_only else 0.0
