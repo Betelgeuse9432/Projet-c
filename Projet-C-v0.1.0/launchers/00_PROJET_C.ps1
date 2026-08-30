@@ -34,49 +34,60 @@ function Load-Configs {
 }
 
 function Resolve-Python {
-    if ($script:PythonExe -and (Test-Path -LiteralPath $script:PythonExe)) {
+    if ($script:PythonExe) {
         return $true
     }
 
-    $candidates = New-Object System.Collections.Generic.List[string]
+    $candidates = @()
+
     $venvPython = Join-Path $Root ".venv\Scripts\python.exe"
+
     if (Test-Path -LiteralPath $venvPython) {
-        $candidates.Add($venvPython)
+        $candidates += $venvPython
     }
 
     $pythonCommand = Get-Command python -ErrorAction SilentlyContinue
+
     if ($pythonCommand) {
-        $candidates.Add($pythonCommand.Source)
+        $candidates += $pythonCommand.Source
     }
 
-    $pyCommand = Get-Command py -ErrorAction SilentlyContinue
-    if ($pyCommand) {
+    foreach ($candidate in $candidates) {
         try {
-            $resolved = (& $pyCommand.Source -3 -c "import sys; print(sys.executable)" 2>$null | Select-Object -First 1)
-            if ($LASTEXITCODE -eq 0 -and $resolved) {
-                $candidates.Add($resolved.Trim())
-            }
-        } catch {}
-    }
+            $output = & $candidate -c "import sys; print(f'{sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro}')" 2>$null
 
-    $python3Command = Get-Command python3 -ErrorAction SilentlyContinue
-    if ($python3Command) {
-        $candidates.Add($python3Command.Source)
-    }
+            $exitCode = $LASTEXITCODE
 
-    foreach ($candidate in ($candidates | Select-Object -Unique)) {
-        try {
-            $versionText = (& $candidate -c "import sys; print(f'{sys.version_info.major}.{sys.version_info.minor}')" 2>$null | Select-Object -First 1)
-            if ($LASTEXITCODE -ne 0 -or -not $versionText) {
+            if ($exitCode -ne 0) {
                 continue
             }
-            $version = [version]$versionText.Trim()
-            if ($version -ge [version]"3.11") {
-                $script:PythonExe = $candidate
-                return $true
+
+            if (-not $output) {
+                continue
             }
-        } catch {}
+
+            $versionText = ([string](@($output)[0])).Trim()
+
+            try {
+                $version = [version]$versionText
+            }
+            catch {
+                continue
+            }
+
+            if ($version -lt [version]"3.11.0") {
+                continue
+            }
+
+            $script:PythonExe = $candidate
+            return $true
+        }
+        catch {
+            continue
+        }
     }
+
+    $script:PythonExe = $null
     return $false
 }
 
