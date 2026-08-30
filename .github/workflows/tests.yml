@@ -7,10 +7,12 @@ on:
       - behavior/**
       - feature/**
       - refactor/**
+      - architecture/**
   pull_request:
     branches:
       - main
       - behavior/causal-llm
+      - behavior/causal-speech-agency
 
 jobs:
   unittest:
