@@ -95,6 +95,29 @@ OUTPUT_CONTENT_AXES = (
     "content_action_result",
 )
 
+# Alias temporaires pour que le reste du moteur puisse migrer sans Big Bang.
+# Ils ne font PAS partie des 174 dimensions : ils sont uniquement résolus à la lecture.
+LEGACY_AXIS_ALIASES = {
+    "communicate": "control.communicate",
+    "silence": "control.silence",
+    "clarify": "act.clarify",
+    "acknowledge": "act.acknowledge",
+    "answer": "act.answer",
+    "ask": "act.ask",
+    "explain": "act.explain",
+    "confirm": "act.confirm",
+    "correct": "act.correct",
+    "social_contact": "relation.affiliation",
+    "creative": "act.create",
+    "initiative": "volition.initiative",
+    "self_correction": "act.self_correct",
+    "reflect": "control.withhold_self",
+    "disclose_state": "control.disclose_self",
+    "disclose_relationship": "target.relationship",
+    "disclose_self_model": "target.self",
+    "report_action": "act.report_action",
+}
+
 
 def _clamp(value: float) -> float:
     return max(0.0, min(1.0, float(value)))
@@ -283,10 +306,7 @@ def compact_output_intent_vector(vector: dict[str, Any] | None, *, limit: int = 
 
 
 def output_axis(intent: dict[str, Any], name: str, default: float = 0.0) -> float:
-    """Lit l'activation causale brute d'un axe v3.
-
-    Pour les anciens vecteurs v2 sans `raw_values`, retombe sur `values`.
-    """
+    """Lit l'activation causale brute d'un axe v3, avec alias v2 transitoires."""
     vector = intent.get("parametric_intent")
     if not isinstance(vector, dict):
         return default
@@ -295,8 +315,9 @@ def output_axis(intent: dict[str, Any], name: str, default: float = 0.0) -> floa
     values = raw_values if isinstance(raw_values, list) else vector.get("values")
     if not isinstance(axes, list) or not isinstance(values, list):
         return default
+    lookup = LEGACY_AXIS_ALIASES.get(name, name)
     try:
-        idx = axes.index(name)
+        idx = axes.index(lookup)
         return float(values[idx])
     except (ValueError, IndexError, TypeError):
         return default
