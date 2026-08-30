@@ -1,0 +1,32 @@
+name: Project C tests
+
+on:
+  push:
+    branches:
+      - main
+      - behavior/**
+      - feature/**
+      - refactor/**
+  pull_request:
+    branches:
+      - main
+
+jobs:
+  unittest:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: Projet-C-v0.1.0
+    env:
+      PYTHONPATH: src
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Run test suite
+        run: python -m unittest discover -s tests -p "test_*.py"
