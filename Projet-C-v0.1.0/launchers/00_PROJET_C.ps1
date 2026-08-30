@@ -577,7 +577,7 @@ while ($true) {
         "4" { Run-Tests; Pause-Menu }
         "5" { Show-Banner; Show-GitStatus; Pause-Menu }
         "6" { Install-Or-PrepareOllama; Pause-Menu }
-        "0" { break }
+        "0" { return }
         default { }
     }
 }
