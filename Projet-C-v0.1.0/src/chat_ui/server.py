@@ -2,13 +2,43 @@ from __future__ import annotations
 
 import json
 import mimetypes
+import sys
 import threading
+import traceback
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 from .gateway import ChatGateway
+
+
+def _client_disconnect(error: BaseException) -> bool:
+    if isinstance(error, (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, TimeoutError)):
+        return True
+    if isinstance(error, OSError):
+        return getattr(error, "winerror", None) in {64, 10038, 10053, 10054} or getattr(error, "errno", None) in {32, 104}
+    return isinstance(error, ValueError) and "closed file" in str(error).casefold()
+
+
+class _ResilientThreadingHTTPServer(ThreadingHTTPServer):
+    daemon_threads = True
+
+    def handle_error(self, request, client_address) -> None:
+        error = sys.exc_info()[1]
+        if error is not None and _client_disconnect(error):
+            return
+
+        # BaseServer.handle_error() écrit le traceback sur stderr. Sous Windows PowerShell 5,
+        # le lanceur interprète alors ce stderr d'un processus natif comme NativeCommandError et
+        # arrête toute l'application, alors qu'une exception de thread HTTP ne tue normalement
+        # pas le serveur Python. On conserve donc le diagnostic complet, mais sur stdout.
+        print(
+            f"[chat_ui] Erreur dans une requête HTTP depuis {client_address}:",
+            file=sys.stdout,
+            flush=True,
+        )
+        traceback.print_exc(file=sys.stdout)
 
 
 class ChatUIServer:
@@ -36,6 +66,15 @@ class ChatUIServer:
                 # Évite de remplir le terminal avec chaque GET.
                 return
 
+            def _client_write(self, operation) -> bool:
+                try:
+                    operation()
+                    return True
+                except (OSError, ValueError) as exc:
+                    if _client_disconnect(exc) or isinstance(exc, OSError):
+                        return False
+                    raise
+
             def send_json(
                 self,
                 payload,
@@ -46,17 +85,21 @@ class ChatUIServer:
                     ensure_ascii=False,
                 ).encode("utf-8")
 
-                self.send_response(status)
-                self.send_header(
-                    "Content-Type",
-                    "application/json; charset=utf-8",
-                )
-                self.send_header(
-                    "Content-Length",
-                    str(len(data)),
-                )
-                self.end_headers()
-                self.wfile.write(data)
+                def write_response() -> None:
+                    self.send_response(status)
+                    self.send_header(
+                        "Content-Type",
+                        "application/json; charset=utf-8",
+                    )
+                    self.send_header(
+                        "Content-Length",
+                        str(len(data)),
+                    )
+                    self.end_headers()
+                    self.wfile.write(data)
+                    self.wfile.flush()
+
+                self._client_write(write_response)
 
             def send_error_json(
                 self,
@@ -213,22 +256,27 @@ class ChatUIServer:
             def handle_events(self) -> None:
                 subscriber = gateway.subscribe()
 
-                self.send_response(HTTPStatus.OK)
-                self.send_header(
-                    "Content-Type",
-                    "text/event-stream; charset=utf-8",
-                )
-                self.send_header(
-                    "Cache-Control",
-                    "no-cache",
-                )
-                self.send_header(
-                    "Connection",
-                    "keep-alive",
-                )
-                self.end_headers()
-
                 try:
+                    def write_headers() -> None:
+                        self.send_response(HTTPStatus.OK)
+                        self.send_header(
+                            "Content-Type",
+                            "text/event-stream; charset=utf-8",
+                        )
+                        self.send_header(
+                            "Cache-Control",
+                            "no-cache",
+                        )
+                        self.send_header(
+                            "Connection",
+                            "keep-alive",
+                        )
+                        self.end_headers()
+                        self.wfile.flush()
+
+                    if not self._client_write(write_headers):
+                        return
+
                     while True:
                         event = gateway.wait_event(
                             subscriber,
@@ -247,23 +295,13 @@ class ChatUIServer:
                                 f"data: {data}\n\n"
                             ).encode("utf-8")
 
-                        self.wfile.write(raw)
-                        self.wfile.flush()
-
-                except (
-                    BrokenPipeError,
-                    ConnectionResetError,
-                    ConnectionAbortedError,
-                ):
-                    # Une connexion SSE appartient au navigateur. Un rechargement d'onglet,
-                    # une mise en veille ou une fermeture peut interrompre le socket côté
-                    # Windows sans constituer une panne de Projet C.
-                    pass
-                except OSError as exc:
-                    # Windows utilise notamment 64/10053/10054 pour des déconnexions normales
-                    # du client. POSIX utilise typiquement EPIPE=32 ou ECONNRESET=104.
-                    if getattr(exc, "winerror", None) not in {64, 10053, 10054} and getattr(exc, "errno", None) not in {32, 104}:
-                        raise
+                        if not self._client_write(
+                            lambda: (
+                                self.wfile.write(raw),
+                                self.wfile.flush(),
+                            )
+                        ):
+                            return
 
                 finally:
                     gateway.unsubscribe(subscriber)
@@ -302,20 +340,24 @@ class ChatUIServer:
 
                 data = requested.read_bytes()
 
-                self.send_response(HTTPStatus.OK)
-                self.send_header(
-                    "Content-Type",
-                    mime_type
-                    or "application/octet-stream",
-                )
-                self.send_header(
-                    "Content-Length",
-                    str(len(data)),
-                )
-                self.end_headers()
-                self.wfile.write(data)
+                def write_response() -> None:
+                    self.send_response(HTTPStatus.OK)
+                    self.send_header(
+                        "Content-Type",
+                        mime_type
+                        or "application/octet-stream",
+                    )
+                    self.send_header(
+                        "Content-Length",
+                        str(len(data)),
+                    )
+                    self.end_headers()
+                    self.wfile.write(data)
+                    self.wfile.flush()
 
-        self._server = ThreadingHTTPServer(
+                self._client_write(write_response)
+
+        self._server = _ResilientThreadingHTTPServer(
             (self.host, self.port),
             Handler,
         )
