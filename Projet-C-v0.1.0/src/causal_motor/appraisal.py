@@ -87,6 +87,77 @@ class DecoderPolicy:
                     0,
                 )
 
+    @staticmethod
+    def _normalize_question_semantics(result: dict[str, Any]) -> None:
+        """Affine les questions déjà comprises sans réinterpréter le texte brut.
+
+        Une question de désir binaire porte sur une disposition face à l'action proposée,
+        pas automatiquement sur le but abstrait le plus prioritaire de l'entité. Cette
+        distinction est suffisamment structurelle pour être réparée depuis le semantic frame
+        lui-même : domaine désir + réponse booléenne => volonté situationnelle.
+        """
+        questions = [dict(item) for item in result.get("questions", []) if isinstance(item, dict)]
+        for question in questions:
+            domain = str(question.get("domain", "")).strip().casefold()
+            qtype = str(question.get("type", "")).strip().casefold()
+            answer_form = str(question.get("answer_form", "")).strip().casefold()
+            aspect = str(question.get("aspect", "")).strip().casefold()
+            if domain == "desire" or qtype in {"desire_query", "intent_query"}:
+                if answer_form in {"boolean", "binary", "yes_no", "closed"} and aspect in {
+                    "", "general", "other", "unspecified", "desire", "intent",
+                }:
+                    question["aspect"] = "situational_willingness"
+                    if qtype == "other":
+                        question["type"] = "desire_query"
+        result["questions"] = questions
+
+    @staticmethod
+    def _sanitize_sender_state_leak(message: str, result: dict[str, Any]) -> None:
+        """Empêche l'état exprimé par le sender d'ouvrir l'état interne de l'entité.
+
+        `self_state_relevance` décrit la pertinence de l'état DE L'ENTITÉ pour répondre. Un
+        décodeur peut néanmoins le suractiver devant « je suis content », alors que le « je »
+        est le sender. Si le frame marque explicitement cet état comme appartenant au sender
+        et qu'aucune vraie question ne vise l'état de l'assistant, on coupe cette route.
+        """
+        expressed_states = result.get("expressed_states", [])
+        sender_state = any(
+            isinstance(item, dict)
+            and str(item.get("entity", "")).strip().casefold() in {
+                "sender", "user", "interlocutor", "interlocuteur",
+            }
+            for item in expressed_states
+        )
+        if not sender_state:
+            return
+
+        questions = [dict(item) for item in result.get("questions", []) if isinstance(item, dict)]
+        self_targets = {"assistant", "self", "agent", "entity", "entite", "entité"}
+        explicit_self_state_question = any(
+            str(item.get("domain", "")).strip().casefold() == "internal_state"
+            and str(item.get("target", "")).strip().casefold() in self_targets
+            for item in questions
+        )
+        if explicit_self_state_question:
+            return
+
+        if "?" not in message:
+            questions = [
+                item for item in questions
+                if str(item.get("domain", "")).strip().casefold() != "internal_state"
+            ]
+            result["questions"] = questions
+
+        intent = dict(result.get("intent_axes", {}))
+        if "self_state_relevance" in intent:
+            try:
+                intent["self_state_relevance"] = min(
+                    0.05, max(0.0, float(intent.get("self_state_relevance", 0.0)))
+                )
+            except (TypeError, ValueError):
+                intent["self_state_relevance"] = 0.0
+            result["intent_axes"] = intent
+
     @classmethod
     def normalize(
         cls, message: str, decoded: dict[str, Any], *, subject_id: str, display_name: str
@@ -94,6 +165,7 @@ class DecoderPolicy:
         result = {
             **decoded,
             "speech_acts": [dict(item) for item in decoded.get("speech_acts", [])],
+            "questions": [dict(item) for item in decoded.get("questions", [])],
             "requests": [dict(item) for item in decoded.get("requests", [])],
         }
         acts = result["speech_acts"]
@@ -121,6 +193,8 @@ class DecoderPolicy:
                 result["primary_act"] = new_index
 
         cls._sanitize_style_requests(result)
+        cls._normalize_question_semantics(result)
+        cls._sanitize_sender_state_leak(message, result)
 
         # Réparation sémantique bornée : un très court message que le décodeur lui-même
         # juge fortement absurde, sans proposition ni requête, est une réaction sociale
