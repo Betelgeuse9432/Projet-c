@@ -6,7 +6,11 @@ from pathlib import Path
 import threading
 import webbrowser
 
-from la_poste import MessageRouter
+from la_poste import (
+    EventMessageRouter,
+    PosteEventPublisher,
+    PosteEventSubscription,
+)
 
 from .gateway import ChatGateway
 from .server import ChatUIServer
@@ -57,20 +61,24 @@ def main() -> int:
     router_path = (
         poste_config_path.parent / str(poste_config["router_database"])
     ).resolve()
+    event_host = str(poste_config.get("event_host") or "127.0.0.1")
+    event_port = int(poste_config.get("event_port") or 8770)
 
     host = str(args.host or config.get("host") or "127.0.0.1")
     port = int(args.port or config.get("port") or 8765)
-    poll_seconds = float(config.get("poll_seconds", 0.25))
 
     print("Projet C — démarrage du chat UI")
     print(f"La Poste : {router_path}")
+    print(f"Événements : {event_host}:{event_port}")
     print(f"Principal : {principal_id}")
 
-    router = MessageRouter(router_path)
+    publisher = PosteEventPublisher(event_host, event_port)
+    router = EventMessageRouter(router_path, publisher)
+    subscription = PosteEventSubscription(event_host, event_port, principal_id)
     gateway = ChatGateway(
         router,
         principal_id=principal_id,
-        poll_seconds=poll_seconds,
+        event_subscription=subscription,
     )
     server = ChatUIServer(gateway, host=host, port=port)
 
@@ -83,6 +91,7 @@ def main() -> int:
         timer.start()
 
     print(f"Interface : {url}")
+    print("Nouveaux messages : abonnement événementiel La Poste (aucun polling).")
     print("Ctrl+C pour arrêter.\n")
 
     try:
