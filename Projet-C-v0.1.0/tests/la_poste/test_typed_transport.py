@@ -69,7 +69,7 @@ def test_content_processor_gets_toc_toc_without_becoming_logical_recipient():
             assert recipient_event.payload["message_id"] == envelope.message_id
             assert processor_event.payload["content_type"] == "human_language"
             assert envelope.recipient_ids == ("nora",)
-            assert router.pending_recipients(envelope.message_id) == ("nora",)
+            assert router.pending_recipients(envelope.message_id) == ["nora"]
         finally:
             processor.close()
             recipient.close()
