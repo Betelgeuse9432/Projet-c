@@ -253,8 +253,17 @@ class ChatUIServer:
                 except (
                     BrokenPipeError,
                     ConnectionResetError,
+                    ConnectionAbortedError,
                 ):
+                    # Une connexion SSE appartient au navigateur. Un rechargement d'onglet,
+                    # une mise en veille ou une fermeture peut interrompre le socket côté
+                    # Windows sans constituer une panne de Projet C.
                     pass
+                except OSError as exc:
+                    # Windows utilise notamment 64/10053/10054 pour des déconnexions normales
+                    # du client. POSIX utilise typiquement EPIPE=32 ou ECONNRESET=104.
+                    if getattr(exc, "winerror", None) not in {64, 10053, 10054} and getattr(exc, "errno", None) not in {32, 104}:
+                        raise
 
                 finally:
                     gateway.unsubscribe(subscriber)
