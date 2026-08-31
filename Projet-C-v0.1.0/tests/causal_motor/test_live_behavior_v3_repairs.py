@@ -161,6 +161,166 @@ class LiveBehaviorV3RepairTests(unittest.TestCase):
         self.assertIn("dépend", text.casefold())
         self.assertIn("proposes", text.casefold())
 
+    def test_concrete_preference_without_grounded_preference_does_not_report_global_goal(self):
+        decoded = frame(
+            act="question",
+            questions=[{
+                "type": "desire_query",
+                "target": "nora",
+                "domain": "desire",
+                "aspect": "preference_about_chocolate",
+                "temporal_scope": "general",
+                "answer_form": "boolean",
+                "filters": ["chocolate"],
+                "confidence": 0.98,
+            }],
+            intent_updates={
+                "response_expected": 0.95,
+                "information_seeking": 0.85,
+                "desire_relevance": 1.0,
+                "self_reference": 0.95,
+            },
+        )
+        payload = build_communicative_payload(
+            actor_id="horizon",
+            decoded=decoded,
+            action_kind="communicate",
+            intent_vector={"answer": 0.9, "social_contact": 0.15, "correct": 0.0},
+            basis={
+                "desire_state": {
+                    "active_goals": [{"title": "Maintenir sa continuité"}],
+                    "behavioral_tendencies": {
+                        "openness_to_contact": "high",
+                        "playfulness": "high",
+                    },
+                    "actual_affect": {},
+                }
+            },
+            selected_sources=["desire"],
+            recent_decisions=[],
+            performance=False,
+        )
+        self.assertEqual(payload["relation_to_previous_turn"], "new_turn")
+        self.assertTrue(payload["propositions"])
+        text = payload["propositions"][0]["content"].casefold()
+        self.assertIn("préférence", text)
+        self.assertNotIn("objectif", text)
+
+    def test_new_desire_question_is_not_consumed_as_followup_of_previous_desire_answer(self):
+        preference = frame(
+            act="question",
+            questions=[{
+                "type": "desire_query",
+                "target": "nora",
+                "domain": "desire",
+                "aspect": "preference_about_chocolate",
+                "temporal_scope": "general",
+                "answer_form": "boolean",
+                "filters": ["chocolate"],
+                "confidence": 0.98,
+            }],
+            intent_updates={"response_expected": 0.95, "information_seeking": 0.85, "desire_relevance": 1.0},
+        )
+        basis = {
+            "desire_state": {
+                "active_goals": [{"title": "Maintenir sa continuité"}],
+                "behavioral_tendencies": {
+                    "openness_to_contact": "high",
+                    "playfulness": "high",
+                },
+                "actual_affect": {},
+            }
+        }
+        first = build_communicative_payload(
+            actor_id="horizon",
+            decoded=preference,
+            action_kind="communicate",
+            intent_vector={"answer": 0.9, "social_contact": 0.15, "correct": 0.0},
+            basis=basis,
+            selected_sources=["desire"],
+            recent_decisions=[],
+            performance=False,
+        )
+        recent = [{
+            "spoken_text": "Je n'ai pas de préférence établie pour le chocolat.",
+            "communicative_intent": {"communicative_payload": first},
+        }]
+
+        willingness = frame(
+            act="question",
+            questions=[{
+                "type": "desire_query",
+                "target": "nora",
+                "domain": "desire",
+                "aspect": "desire_about_proposed_activity",
+                "temporal_scope": "current",
+                "answer_form": "boolean",
+                "filters": ["with_sender", "shared_activity", "unspecified_details"],
+                "confidence": 0.96,
+            }],
+            intent_updates={"response_expected": 0.95, "information_seeking": 0.82, "desire_relevance": 0.95},
+        )
+        willingness["dialogue_relation"] = {
+            "type": "continuation",
+            "target_turn": "previous_assistant",
+            "confidence": 0.72,
+        }
+        second = build_communicative_payload(
+            actor_id="horizon",
+            decoded=willingness,
+            action_kind="communicate",
+            intent_vector={"answer": 0.82, "social_contact": 0.28, "correct": 0.0},
+            basis=basis,
+            selected_sources=["desire"],
+            recent_decisions=recent,
+            performance=False,
+        )
+        self.assertEqual(second["relation_to_previous_turn"], "new_turn")
+        self.assertTrue(second["propositions"])
+        text = second["propositions"][0]["content"].casefold()
+        self.assertNotIn("objectif", text)
+        self.assertIn("proposes", text)
+
+    def test_state_payload_exposes_facts_without_precomposing_the_final_sentence(self):
+        decoded = frame(
+            act="question",
+            questions=[{
+                "type": "state_query",
+                "target": "nora",
+                "domain": "internal_state",
+                "aspect": "general",
+                "temporal_scope": "current",
+                "answer_form": "open",
+                "filters": [],
+                "confidence": 0.98,
+            }],
+            intent_updates={"response_expected": 0.95, "information_seeking": 0.8, "self_state_relevance": 1.0},
+        )
+        payload = build_communicative_payload(
+            actor_id="horizon",
+            decoded=decoded,
+            action_kind="communicate",
+            intent_vector={"answer": 0.85, "social_contact": 0.2, "correct": 0.0},
+            basis={
+                "current_state": {
+                    "mood": "positive",
+                    "activation": "intense",
+                    "tension": "moderate",
+                    "interest": "moderate",
+                    "engagement": "very_high",
+                }
+            },
+            selected_sources=["current_state"],
+            recent_decisions=[],
+            performance=False,
+        )
+        self.assertEqual(len(payload["propositions"]), 2)
+        combined = " ".join(item["content"] for item in payload["propositions"])
+        self.assertNotIn("Mon état fonctionnel actuel est", combined)
+        self.assertNotIn("Ma tension est", combined)
+        self.assertIn("plutôt positif", combined)
+        self.assertIn("très élevé", combined)
+
     def test_social_encode_keeps_current_stimulus_and_explicit_sender_state(self):
         stimulus = frame(
             act="statement",
