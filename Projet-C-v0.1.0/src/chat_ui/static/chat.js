@@ -5,6 +5,7 @@ const BOTTOM_THRESHOLD = 96;
 const TOP_LOAD_THRESHOLD = 80;
 
 const state = {
+    principalId: null,
     conversations: [],
     activeConversation: null,
     renderedMessages: new Set(),
@@ -188,7 +189,7 @@ async function loadOlderMessages() {
 }
 
 function createMessageNode(message) {
-    const outgoing = message.sender_id === "horizon";
+    const outgoing = message.sender_id === state.principalId;
 
     const row = document.createElement("div");
     row.className = `message-row ${outgoing ? "outgoing" : "incoming"}`;
@@ -301,6 +302,11 @@ function connectEvents() {
     };
 }
 
+async function loadSession() {
+    const session = await requestJSON("/api/session");
+    state.principalId = session.principal_id;
+}
+
 async function loadConversations() {
     state.conversations = await requestJSON("/api/conversations");
     renderConversationList();
@@ -363,6 +369,7 @@ elements.messageInput.addEventListener("input", resizeInput);
 
 (async function start() {
     try {
+        await loadSession();
         await loadConversations();
         connectEvents();
     } catch (error) {
