@@ -1,0 +1,8 @@
+{
+  "job_id": "job_ea713e3e02024ea1b79a44b234a2ce95",
+  "source": "Nora",
+  "error_type": "PermanentJobError",
+  "error": "Le repli déterministe viole encore le contrat : missing_selected_content: simulation émotionnelle non distinguée de l'état interne",
+  "attempt": 1,
+  "occurred_at": "2026-08-30T22:00:17.532021Z"
+}

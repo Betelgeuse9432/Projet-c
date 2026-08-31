@@ -1,0 +1,764 @@
+{
+  "causal_seq": 43,
+  "constraints": {
+    "language": "fr",
+    "llm_may_appraise": false,
+    "llm_may_choose_memory": false,
+    "llm_may_decide": false,
+    "llm_may_execute_actions": false,
+    "llm_may_mutate_state": false,
+    "llm_role": "language_codec_only",
+    "memory_query_ignored": false
+  },
+  "context": {
+    "agent_display_name": "Nora",
+    "channel": "private:horizon:nora",
+    "communication_style": {
+      "epistemic_style": "distinguish_fact_model_hypothesis_and_unknown",
+      "expression_style": {
+        "assertiveness": "assertive",
+        "directness": "very_direct",
+        "formality": "casual",
+        "playfulness": "light",
+        "verbosity": "moderate",
+        "warmth": "measured"
+      },
+      "relationship": {
+        "closeness_ceiling": "polite_warmth_only",
+        "stage": "initial"
+      }
+    },
+    "language": "fr",
+    "recipient_id": "horizon",
+    "sender_id": "nora",
+    "transport_role": "read_only_envelope_metadata",
+    "visibility": "private"
+  },
+  "contract": {
+    "contract_version": "2.4",
+    "output": {
+      "text": "texte français non vide, 4000 caractères maximum"
+    },
+    "purpose": "Transformer en langage humain le communicative_payload concret et l'intention paramétrique 34D déjà produits par N. Le codec ne choisit ni les propositions, ni un nouveau domaine, ni l'action, l'objectif ou le destinataire."
+  },
+  "contract_version": "2.4",
+  "created_at": "2026-08-30T21:16:25.219695Z",
+  "decision": {
+    "communicative_intent": {
+      "authority": "nora_core",
+      "communicative_payload": {
+        "evaluation": null,
+        "fallback_text": "Attends, ma formulation précédente ne correspondait pas assez bien à mon intention. Je la corrige.",
+        "forbidden_proposition_ids": [],
+        "previous_output_text": "Bonjour, je suis là pour t'aider.",
+        "propositions": [],
+        "relation_to_previous_turn": "repair_previous_answer",
+        "required_novelty": 0.82,
+        "selected_sources": [
+          "self_perception"
+        ],
+        "speech_act": "self_correct",
+        "topic": "previous_utterance",
+        "version": "1.0"
+      },
+      "content": [],
+      "decision_origin": "self_perception",
+      "delivery": {
+        "expect_reply": false,
+        "expectation_importance": 0.0
+      },
+      "expression_provenance": {
+        "creative_material_source": "none",
+        "decision_source": "n_core",
+        "exact_wording_source": "language_codec",
+        "semantic_basis_source": "self_perception"
+      },
+      "grounding": {
+        "answer_basis": {
+          "expression_alignment": {
+            "alignment_score": 0.4,
+            "components": {
+              "act_mismatch": 1.0,
+              "decoder_confidence_penalty": 0.0,
+              "focus_mismatch": 1.0,
+              "unauthorized_question": 0.0
+            },
+            "expected_primary_acts": [
+              "answer",
+              "statement"
+            ],
+            "level": "high_mismatch",
+            "mismatch_score": 0.6,
+            "observed_primary_act": "greeting"
+          },
+          "original_internal_intent": {
+            "authority": "nora_core",
+            "communicative_payload": {
+              "evaluation": null,
+              "fallback_text": "Je n'ai pas de contenu suffisamment fondé à ajouter.",
+              "forbidden_proposition_ids": [],
+              "previous_output_text": "",
+              "propositions": [],
+              "relation_to_previous_turn": "new_turn",
+              "required_novelty": 0.3,
+              "selected_sources": [],
+              "speech_act": "answer",
+              "topic": "social_contact",
+              "version": "1.0"
+            },
+            "decision_origin": "external_stimulus",
+            "expression_provenance": {
+              "creative_material_source": "n_core_or_grounding",
+              "decision_source": "n_core",
+              "exact_wording_source": "language_codec",
+              "semantic_basis_source": "n_core"
+            },
+            "grounding": {
+              "answer_basis": {},
+              "context_only": {
+                "recent_dialogue": [
+                  {
+                    "occurred_at": "2026-08-30T21:00:15.474566Z",
+                    "speaker": "horizon",
+                    "text": "est ce que tu as un reve ?"
+                  },
+                  {
+                    "occurred_at": "2026-08-30T21:00:32.516751Z",
+                    "speaker": "nora",
+                    "text": "Mon état fonctionnel actuel est plutôt positif, avec un niveau d'activation intense. Ma tension est modérée ; mon intérêt est modéré et mon engagement très élevé."
+                  },
+                  {
+                    "occurred_at": "2026-08-30T21:07:26.140538Z",
+                    "speaker": "horizon",
+                    "text": "est ce que tu me comprends bien ?"
+                  },
+                  {
+                    "occurred_at": "2026-08-30T21:15:49.058737Z",
+                    "speaker": "nora",
+                    "text": "Ma confiance de décodage est de 0.98 et 0 ambiguïté explicite reste signalée."
+                  }
+                ]
+              }
+            },
+            "intent_vector": {
+              "acknowledge": 0.0,
+              "answer": 0.53,
+              "ask": 0.0,
+              "clarify": 0.0,
+              "communicate": 0.596837,
+              "confirm": 0.0,
+              "content_action_result": 0.0,
+              "content_capabilities": 0.0,
+              "content_desire": 0.0,
+              "content_evaluation": 0.0,
+              "content_external_knowledge": 0.0,
+              "content_goals": 0.0,
+              "content_identity": 0.0,
+              "content_internal_state": 0.0,
+              "content_memory": 0.0,
+              "content_motivation": 0.0,
+              "content_output_origin": 0.0,
+              "content_recent_activity": 0.0,
+              "content_recent_behavior": 0.0,
+              "content_relationship": 0.0,
+              "content_self_model": 0.0,
+              "content_understanding": 0.0,
+              "correct": 0.0,
+              "creative": 0.0,
+              "disclose_relationship": 0.0,
+              "disclose_self_model": 0.0,
+              "disclose_state": 0.0,
+              "explain": 0.0,
+              "initiative": 0.0,
+              "reflect": 0.0,
+              "report_action": 0.0,
+              "self_correction": 0.0,
+              "silence": 0.0,
+              "social_contact": 0.8
+            },
+            "parametric_intent": {
+              "axes": [
+                "communicate",
+                "silence",
+                "clarify",
+                "acknowledge",
+                "answer",
+                "ask",
+                "explain",
+                "confirm",
+                "correct",
+                "social_contact",
+                "creative",
+                "initiative"
+              ],
+              "values": [
+                0.596837,
+                0.0,
+                0.0,
+                0.0,
+                0.53,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.8,
+                0.0,
+                0.0
+              ],
+              "version": "2.0"
+            },
+            "recipient": "horizon",
+            "selected_intention": {
+              "kind": "communicate",
+              "reason": "L'expression du stimulus courant est suffisamment pertinente pour envisager une prise de parole.",
+              "utility": 0.596837
+            },
+            "semantic_focus": [
+              "salutation"
+            ],
+            "speech_plan": {
+              "act": "answer",
+              "answer_scope": {
+                "authoritative_sources": [
+                  "grounding.answer_basis"
+                ],
+                "context_only_sources": [
+                  "grounding.context_only"
+                ],
+                "must_answer_current_message": true,
+                "must_not_reuse_previous_answer_as_current_answer": true
+              },
+              "conversation_moves": {
+                "may_ask_question": false,
+                "may_disclose_internal_state": false,
+                "may_offer_help": false,
+                "may_reference_architecture": false
+              },
+              "length": "short_to_moderate",
+              "required_meanings": [
+                "express_the_selected_internal_intention_about_the_current_stimulus",
+                "address_the_current_stimulus_using_only_authorized_internal_sources"
+              ],
+              "response_relation": "response_to_external_stimulus",
+              "semantic_focus": [
+                "salutation"
+              ]
+            }
+          },
+          "previous_spoken_text": "Bonjour, je suis là pour t'aider.",
+          "self_decoded_previous_utterance": {
+            "ambiguities": [],
+            "decoder_confidence": 1.0,
+            "dialogue_relation": {
+              "confidence": 1.0,
+              "target_turn": "none",
+              "type": "new_topic"
+            },
+            "entities": [
+              {
+                "canonical": "Nora",
+                "confidence": 1.0,
+                "surface": "Nora",
+                "type": "agent"
+              },
+              {
+                "canonical": "horizon",
+                "confidence": 1.0,
+                "surface": "horizon",
+                "type": "person"
+              }
+            ],
+            "expressed_states": [],
+            "intent_axes": {
+              "action_seeking": 0.0,
+              "activity_relevance": 0.0,
+              "answer_relevance": 0.0,
+              "behavior_relevance": 0.0,
+              "capability_relevance": 0.0,
+              "confirmation_seeking": 0.0,
+              "correction_force": 0.0,
+              "desire_relevance": 0.0,
+              "evaluation_relevance": 0.0,
+              "explanation_seeking": 0.0,
+              "goal_relevance": 0.0,
+              "information_seeking": 0.0,
+              "knowledge_relevance": 0.0,
+              "memory_relevance": 0.0,
+              "meta_conversation": 0.0,
+              "motivation_relevance": 0.0,
+              "origin_relevance": 0.0,
+              "other_reference": 0.8,
+              "relationship_relevance": 0.0,
+              "response_expected": 0.0,
+              "self_reference": 0.0,
+              "self_state_relevance": 0.0,
+              "social_contact": 0.8,
+              "understanding_relevance": 0.0
+            },
+            "literal_summary": "Bonjour, je suis là pour t'aider.",
+            "parametric": {
+              "axes": [
+                "act.greeting",
+                "act.question",
+                "act.request",
+                "act.statement",
+                "act.answer",
+                "act.correction",
+                "act.thanks",
+                "act.social_reaction",
+                "act.farewell",
+                "act.other",
+                "question_type.state_query",
+                "question_type.capability_query",
+                "question_type.memory_query",
+                "question_type.identity_query",
+                "question_type.knowledge_query",
+                "question_type.activity_query",
+                "question_type.understanding_query",
+                "question_type.relevance_query",
+                "question_type.behavior_query",
+                "question_type.intent_query",
+                "question_type.motivation_query",
+                "question_type.desire_query",
+                "question_type.relationship_query",
+                "question_type.goal_query",
+                "question_type.origin_query",
+                "question_type.evaluation_query",
+                "question_type.confirmation_query",
+                "question_type.other",
+                "question_domain.internal_state",
+                "question_domain.capabilities",
+                "question_domain.past_event",
+                "question_domain.self_model",
+                "question_domain.recent_activity",
+                "question_domain.language_understanding",
+                "question_domain.answer_relevance",
+                "question_domain.recent_behavior",
+                "question_domain.external_knowledge",
+                "question_domain.action",
+                "question_domain.relationship",
+                "question_domain.goals",
+                "question_domain.conversation",
+                "question_domain.motivation",
+                "question_domain.desire",
+                "question_domain.output_origin",
+                "question_domain.evaluation",
+                "question_domain.other",
+                "dialogue.new_topic",
+                "dialogue.continuation",
+                "dialogue.follow_up",
+                "dialogue.reaction",
+                "dialogue.correction",
+                "dialogue.answer",
+                "dialogue.clarification",
+                "dialogue.topic_shift",
+                "dialogue.other",
+                "temporal.current",
+                "temporal.recent",
+                "temporal.past",
+                "temporal.future",
+                "temporal.unspecified",
+                "pragmatic.expressed_valence",
+                "pragmatic.intensity",
+                "pragmatic.warmth",
+                "pragmatic.hostility",
+                "pragmatic.uncertainty",
+                "pragmatic.humor",
+                "pragmatic.sarcasm",
+                "pragmatic.teasing",
+                "pragmatic.provocation",
+                "pragmatic.politeness",
+                "pragmatic.urgency",
+                "pragmatic.absurdity",
+                "intent.response_expected",
+                "intent.information_seeking",
+                "intent.explanation_seeking",
+                "intent.confirmation_seeking",
+                "intent.action_seeking",
+                "intent.memory_relevance",
+                "intent.self_state_relevance",
+                "intent.capability_relevance",
+                "intent.activity_relevance",
+                "intent.understanding_relevance",
+                "intent.behavior_relevance",
+                "intent.motivation_relevance",
+                "intent.knowledge_relevance",
+                "intent.relationship_relevance",
+                "intent.answer_relevance",
+                "intent.desire_relevance",
+                "intent.goal_relevance",
+                "intent.origin_relevance",
+                "intent.evaluation_relevance",
+                "intent.meta_conversation",
+                "intent.social_contact",
+                "intent.correction_force",
+                "intent.self_reference",
+                "intent.other_reference",
+                "meta.decoder_confidence",
+                "meta.ambiguity_load",
+                "meta.reference_ambiguity",
+                "meta.explicit_request",
+                "meta.semantic_density"
+              ],
+              "values": [
+                1.0,
+                0.0,
+                0.0,
+                1.0,
+                0.0,
+                0.0,
+                0.0,
+                1.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                1.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.5,
+                0.8,
+                0.9,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.9,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.8,
+                0.0,
+                0.0,
+                0.8,
+                1.0,
+                0.0,
+                0.0,
+                0.0,
+                0.5
+              ],
+              "version": "1.0"
+            },
+            "pragmatics": {
+              "absurdity": 0.0,
+              "expressed_valence": 0.5,
+              "hostility": 0.0,
+              "humor": 0.0,
+              "intensity": 0.8,
+              "politeness": 0.9,
+              "provocation": 0.0,
+              "sarcasm": 0.0,
+              "teasing": 0.0,
+              "uncertainty": 0.0,
+              "urgency": 0.0,
+              "warmth": 0.9
+            },
+            "primary_act": 0,
+            "propositions": [
+              {
+                "certainty": 1.0,
+                "object": "horizon",
+                "polarity": true,
+                "predicate": "est là pour t'aider",
+                "subject": "Nora"
+              }
+            ],
+            "questions": [],
+            "references": [],
+            "requests": [],
+            "speech_acts": [
+              {
+                "confidence": 1.0,
+                "strength": 1.0,
+                "subtype": "",
+                "target": "horizon",
+                "type": "greeting"
+              },
+              {
+                "confidence": 1.0,
+                "strength": 1.0,
+                "subtype": "",
+                "target": "horizon",
+                "type": "statement"
+              },
+              {
+                "confidence": 1.0,
+                "strength": 1.0,
+                "subtype": "",
+                "target": "horizon",
+                "type": "social_reaction"
+              }
+            ],
+            "temporal_references": [],
+            "topics": [
+              "social_contact"
+            ]
+          }
+        },
+        "context_only": {}
+      },
+      "intent_vector": {
+        "acknowledge": 0.25,
+        "answer": 0.0,
+        "ask": 0.0,
+        "clarify": 0.0,
+        "communicate": 0.517684,
+        "confirm": 0.0,
+        "correct": 1.0,
+        "creative": 0.0,
+        "disclose_relationship": 0.0,
+        "disclose_self_model": 0.0,
+        "disclose_state": 0.0,
+        "explain": 0.72,
+        "initiative": 1.0,
+        "reflect": 0.0,
+        "report_action": 0.0,
+        "self_correction": 1.0,
+        "silence": 0.0,
+        "social_contact": 0.25
+      },
+      "kind": "communicate",
+      "parametric_intent": {
+        "axes": [
+          "communicate",
+          "silence",
+          "clarify",
+          "acknowledge",
+          "answer",
+          "ask",
+          "explain",
+          "confirm",
+          "correct",
+          "social_contact",
+          "creative",
+          "initiative",
+          "self_correction",
+          "reflect",
+          "disclose_state",
+          "disclose_relationship",
+          "disclose_self_model",
+          "report_action",
+          "content_internal_state",
+          "content_capabilities",
+          "content_relationship",
+          "content_goals",
+          "content_memory",
+          "content_recent_activity",
+          "content_understanding",
+          "content_recent_behavior",
+          "content_motivation",
+          "content_desire",
+          "content_output_origin",
+          "content_evaluation",
+          "content_identity",
+          "content_self_model",
+          "content_external_knowledge",
+          "content_action_result"
+        ],
+        "values": [
+          0.517684,
+          0.0,
+          0.0,
+          0.25,
+          0.0,
+          0.0,
+          0.72,
+          0.0,
+          1.0,
+          0.25,
+          0.0,
+          1.0,
+          1.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "version": "2.0"
+      },
+      "performance": {
+        "actual_state_unchanged": true,
+        "enabled": false,
+        "style": "none"
+      },
+      "recipient": "horizon",
+      "selected_intention": {
+        "kind": "self_correct",
+        "reason": "L'écart entre l'intention et la phrase perçue justifie peut-être une correction spontanée.",
+        "utility": 0.517684
+      },
+      "semantic_focus": [
+        "self_expression",
+        "previous_utterance"
+      ],
+      "speech_plan": {
+        "act": "self_correct",
+        "answer_scope": {
+          "authoritative_sources": [
+            "grounding.answer_basis"
+          ],
+          "context_only_sources": [],
+          "must_answer_current_message": false,
+          "must_not_reuse_previous_answer_as_current_answer": true
+        },
+        "conversation_moves": {
+          "may_ask_question": false,
+          "may_disclose_internal_state": false,
+          "may_offer_help": false,
+          "may_reference_architecture": false
+        },
+        "length": "short",
+        "required_meanings": [
+          "correct_or_clarify_the_previous_utterance_so_it_better_matches_the_original_internal_intention",
+          "do_not_pretend_the_previous_wording_was_the_original_intention"
+        ],
+        "response_relation": "spontaneous_self_correction",
+        "semantic_focus": [
+          "self_expression",
+          "previous_utterance"
+        ],
+        "surface_realization": {
+          "lexical_freedom": "high",
+          "meta_plan": "do_not_recite",
+          "mirroring": "allowed_if_natural",
+          "paraphrase": "allowed",
+          "repetition": "avoid_unless_needed_for_correction"
+        },
+        "target": "horizon"
+      },
+      "style": {
+        "epistemic_style": "distinguish_fact_model_hypothesis_and_unknown",
+        "expression_style": {
+          "assertiveness": "assertive",
+          "directness": "very_direct",
+          "formality": "casual",
+          "playfulness": "light",
+          "verbosity": "moderate",
+          "warmth": "measured"
+        },
+        "relationship": {
+          "closeness_ceiling": "polite_warmth_only",
+          "stage": "initial"
+        }
+      },
+      "transport_context": {
+        "channel_id": "private:horizon:nora",
+        "hop_count": 0,
+        "source_message_id": "msg_6ebcec2a8ac64df1bff8c2352b33fd57",
+        "thread_id": "msg_6ebcec2a8ac64df1bff8c2352b33fd57",
+        "visibility": "private"
+      },
+      "validation": {
+        "diagnostic_only": false,
+        "require_followup_progression": true,
+        "self_correction_depth": 1
+      }
+    },
+    "kind": "communicate",
+    "selected_by": "nora_core"
+  },
+  "interpreter_id": "projet-n.nora.interpreter",
+  "job_id": "job_204370bfdfa146f898031fd0cbd29373",
+  "protocol_version": "3.4",
+  "snapshot_revision": 221,
+  "subject_id": "nora",
+  "task": "encode_message",
+  "trigger": {
+    "actor_id": "horizon",
+    "channel_id": "private:horizon:nora",
+    "decision_event_id": 305,
+    "event_type": "spontaneous_self_correction",
+    "hop_count": 0,
+    "parent_causal_seq": 42,
+    "reason": "L'écart entre l'intention et la phrase perçue justifie peut-être une correction spontanée.",
+    "source_event_id": 304,
+    "source_job_id": "job_7f01f7b9add54e0291b55ddc5c915ba3",
+    "source_message_id": "msg_6ebcec2a8ac64df1bff8c2352b33fd57",
+    "thread_id": "msg_6ebcec2a8ac64df1bff8c2352b33fd57",
+    "visibility": "private"
+  },
+  "mailbox_proof": "26ce9f902775dace45f19b98dd48a72076cd90e4038e87b3b16092c7909587e0"
+}
