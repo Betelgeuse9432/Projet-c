@@ -60,19 +60,40 @@ class CausalMotorConfig:
 class LaPosteConfig:
     router_database: str
     community_channel_id: str
+    event_host: str = "127.0.0.1"
+    event_port: int = 8770
 
     @classmethod
     def load(cls, path: Path) -> "LaPosteConfig":
         raw = _load_object(path)
-        expected = set(cls.__dataclass_fields__)
-        _check_keys(raw, expected, "Configuration la_poste")
-        result = cls(**{k: str(raw[k]) for k in expected})
+        required = {"router_database", "community_channel_id"}
+        allowed = {*required, "event_host", "event_port"}
+        missing = required - set(raw)
+        extra = set(raw) - allowed
+        if missing or extra:
+            raise ValueError(
+                f"Configuration la_poste invalide ; manquants={sorted(missing)}, "
+                f"inconnus={sorted(extra)}"
+            )
+        result = cls(
+            router_database=str(raw["router_database"]),
+            community_channel_id=str(raw["community_channel_id"]),
+            event_host=str(raw.get("event_host", "127.0.0.1")),
+            event_port=int(raw.get("event_port", 8770)),
+        )
         if not result.router_database.strip() or not result.community_channel_id.strip():
             raise ValueError("router_database et community_channel_id sont requis.")
+        if not result.event_host.strip():
+            raise ValueError("event_host ne peut pas être vide.")
+        if not 0 <= result.event_port <= 65535:
+            raise ValueError("event_port doit être compris entre 0 et 65535.")
         return result
 
     def router_path(self, path: Path) -> Path:
         return _resolve(path, self.router_database)
+
+    def event_address(self) -> tuple[str, int]:
+        return self.event_host, self.event_port
 
 
 @dataclass(frozen=True, slots=True)
