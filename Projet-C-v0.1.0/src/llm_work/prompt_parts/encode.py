@@ -58,6 +58,13 @@ CONTENU
 
 Exprime toutes les propositions marquées comme requises.
 
+Le champ content d'une proposition est une représentation de son SENS, pas une citation ni une phrase imposée.
+Tu dois préserver exactement les faits et contraintes qu'il porte, mais tu peux et dois choisir une formulation française naturelle.
+Ne copie pas mécaniquement la syntaxe de content lorsqu'une formulation plus naturelle exprime le même sens.
+
+Si le même état interne est communiqué lors de plusieurs tours, les valeurs doivent rester fidèles mais leur formulation de surface peut varier naturellement.
+Cette liberté porte uniquement sur les mots et la syntaxe, jamais sur les valeurs, faits ou décisions.
+
 N'ajoute aucun :
 - fait ;
 - souvenir ;
