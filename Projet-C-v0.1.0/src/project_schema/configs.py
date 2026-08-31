@@ -62,12 +62,13 @@ class LaPosteConfig:
     community_channel_id: str
     event_host: str = "127.0.0.1"
     event_port: int = 8770
+    content_processors: dict[str, tuple[str, ...]] | None = None
 
     @classmethod
     def load(cls, path: Path) -> "LaPosteConfig":
         raw = _load_object(path)
         required = {"router_database", "community_channel_id"}
-        allowed = {*required, "event_host", "event_port"}
+        allowed = {*required, "event_host", "event_port", "content_processors"}
         missing = required - set(raw)
         extra = set(raw) - allowed
         if missing or extra:
@@ -75,11 +76,28 @@ class LaPosteConfig:
                 f"Configuration la_poste invalide ; manquants={sorted(missing)}, "
                 f"inconnus={sorted(extra)}"
             )
+
+        raw_processors = raw.get("content_processors", {})
+        if raw_processors is None:
+            raw_processors = {}
+        if not isinstance(raw_processors, dict):
+            raise ValueError("content_processors doit être un objet content_type -> destinataires.")
+        processors: dict[str, tuple[str, ...]] = {}
+        for content_type, recipients in raw_processors.items():
+            if not isinstance(recipients, list):
+                raise ValueError(f"content_processors[{content_type!r}] doit être une liste.")
+            key = str(content_type).strip()
+            values = tuple(dict.fromkeys(str(item).strip() for item in recipients if str(item).strip()))
+            if not key or not values:
+                raise ValueError("Chaque route de content_processors doit avoir un type et au moins un processeur.")
+            processors[key] = values
+
         result = cls(
             router_database=str(raw["router_database"]),
             community_channel_id=str(raw["community_channel_id"]),
             event_host=str(raw.get("event_host", "127.0.0.1")),
             event_port=int(raw.get("event_port", 8770)),
+            content_processors=processors,
         )
         if not result.router_database.strip() or not result.community_channel_id.strip():
             raise ValueError("router_database et community_channel_id sont requis.")
@@ -94,6 +112,9 @@ class LaPosteConfig:
 
     def event_address(self) -> tuple[str, int]:
         return self.event_host, self.event_port
+
+    def processor_routes(self) -> dict[str, tuple[str, ...]]:
+        return dict(self.content_processors or {})
 
 
 @dataclass(frozen=True, slots=True)
