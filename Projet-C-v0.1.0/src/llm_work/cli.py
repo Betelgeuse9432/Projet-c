@@ -3,14 +3,22 @@ from __future__ import annotations
 import argparse
 import json
 from dataclasses import asdict
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from la_poste import PosteEventPublisher, PosteEventSubscription
+from codec_protocol.poste import LLM_WORK_ID, service_channel_id
+from la_poste import (
+    Channel,
+    EventMessageRouter,
+    PosteEventPublisher,
+    PosteEventSubscription,
+)
 from project_schema import LaPosteConfig
 
 from .config import EngineConfig
 from .ollama import OllamaClient, OllamaError
+from .poste_processor import PosteCodecProcessor
 from .service import EventDrivenLLMService
 from .worker import SharedLLMWorker
 
@@ -34,8 +42,8 @@ def parser() -> argparse.ArgumentParser:
     commands = result.add_subparsers(dest="command", required=True)
     commands.add_parser("init", help="Créer la configuration du moteur")
     commands.add_parser("check", help="Vérifier Ollama et le modèle configuré")
-    commands.add_parser("once", help="Traiter une seule passe de réconciliation")
-    run = commands.add_parser("run", help="Attendre les travaux signalés par La Poste")
+    commands.add_parser("once", help="Traiter une seule passe de réconciliation legacy")
+    run = commands.add_parser("run", help="Attendre les enveloppes linguistiques de La Poste")
     run.add_argument(
         "--cycles",
         type=int,
@@ -46,10 +54,9 @@ def parser() -> argparse.ArgumentParser:
     return result
 
 
-def build(config_path: Path) -> tuple[EngineConfig, OllamaClient, SharedLLMWorker]:
+def build(config_path: Path) -> tuple[EngineConfig, OllamaClient]:
     config = EngineConfig.load(config_path)
-    client = OllamaClient(config)
-    return config, client, SharedLLMWorker(config, config_path, client)
+    return config, OllamaClient(config)
 
 
 def main() -> int:
@@ -63,7 +70,7 @@ def main() -> int:
         return 0
 
     config_path = args.config.resolve()
-    config, client, worker = build(config_path)
+    config, client = build(config_path)
     if args.command == "show-config":
         dump(asdict(config))
         return 0
@@ -81,21 +88,46 @@ def main() -> int:
         })
         return 0 if installed else 3
     if args.command == "once":
+        # Compatibilité explicite : la commande de maintenance historique lit encore les anciennes
+        # mailboxes. Le service ``run`` ci-dessous n'en dépend plus du tout.
+        worker = SharedLLMWorker(config, config_path, client)
         dump(worker.process_cycle())
         return 0
     if args.command == "run":
-        poste_config = LaPosteConfig.load(args.la_poste_config.resolve())
+        poste_path = args.la_poste_config.resolve()
+        poste_config = LaPosteConfig.load(poste_path)
         event_host, event_port = poste_config.event_address()
+        publisher = PosteEventPublisher(event_host, event_port)
+        router = EventMessageRouter(
+            poste_config.router_path(poste_path),
+            publisher,
+            processor_routes=poste_config.processor_routes(),
+        )
+        now = datetime.now(timezone.utc)
+        for source in config.sources:
+            router.register_channel(
+                Channel(
+                    channel_id=service_channel_id(source.subject_id),
+                    kind="private",
+                    visibility="private",
+                    members=(str(source.subject_id), LLM_WORK_ID),
+                ),
+                now,
+            )
+
+        processor = PosteCodecProcessor(config, client)
         service = EventDrivenLLMService(
-            worker,
-            PosteEventPublisher(event_host, event_port),
-            PosteEventSubscription(event_host, event_port, "llm_work"),
+            None,
+            publisher,
+            PosteEventSubscription(event_host, event_port, LLM_WORK_ID),
+            router=router,
+            processor=processor,
             result_handler=dump,
         )
 
         print(
             f"Codec LLM actif — modèle={config.model}, sources={len(config.sources)}. "
-            "Attente événementielle La Poste ; Ctrl+C pour arrêter.",
+            "Transport causal via La Poste ; attente événementielle, Ctrl+C pour arrêter.",
             flush=True,
         )
 
