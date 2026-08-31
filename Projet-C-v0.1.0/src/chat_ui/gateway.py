@@ -6,7 +6,7 @@ from queue import Empty, Queue
 from threading import Event, Lock, Thread
 from typing import Any
 
-from la_poste import MessageRouter
+from la_poste import MessageRouter, PosteEvent, PosteEventSubscription
 
 
 @dataclass(frozen=True)
@@ -53,10 +53,8 @@ class HistoryPage:
 class ChatGateway:
     """Adaptateur strict entre chat_ui et La Poste.
 
-    chat_ui ne connaît ni project_runtime, ni causal_motor, ni llm_work.
-    Toute donnée affichée ou envoyée passe par les primitives de La Poste.
-    Les noms et avatars riches seront ajoutés lorsque La Poste exposera les
-    métadonnées de profil. En attendant, l'UI utilise des libellés de repli.
+    Les lectures d'historique sont explicites. Les nouveaux messages arrivent uniquement par
+    l'abonnement événementiel de La Poste : aucun thread ne scrute périodiquement SQLite.
     """
 
     def __init__(
@@ -64,17 +62,16 @@ class ChatGateway:
         router: MessageRouter,
         *,
         principal_id: str,
-        poll_seconds: float = 0.25,
+        event_subscription: PosteEventSubscription | None = None,
     ) -> None:
         self.router = router
         self.principal_id = str(principal_id).strip()
         if not self.principal_id:
             raise ValueError("principal_id est vide.")
 
-        self.poll_seconds = max(0.05, float(poll_seconds))
+        self.event_subscription = event_subscription
         self._subscribers: set[Queue] = set()
         self._subscriber_lock = Lock()
-        self._seen_visible: set[str] = set()
         self._stop = Event()
         self._thread: Thread | None = None
 
@@ -83,26 +80,64 @@ class ChatGateway:
         return datetime.now(timezone.utc)
 
     # ------------------------------------------------------------------
-    # Cycle de vie : uniquement écoute de La Poste
+    # Cycle de vie : attente bloquante des événements de La Poste
     # ------------------------------------------------------------------
 
     def start(self) -> None:
+        if self.event_subscription is None:
+            return
         if self._thread and self._thread.is_alive():
             return
         self._stop.clear()
-        self._prime_seen()
+        self.event_subscription.connect()
         self._thread = Thread(
-            target=self._poll_loop,
-            name="project-c-chat-ui-poste-poll",
+            target=self._listen_poste,
+            name="project-c-chat-ui-poste-events",
             daemon=True,
         )
         self._thread.start()
 
     def stop(self) -> None:
         self._stop.set()
+        if self.event_subscription is not None:
+            self.event_subscription.close()
         if self._thread:
-            self._thread.join(timeout=max(1.0, self.poll_seconds * 4))
+            self._thread.join(timeout=2.0)
             self._thread = None
+
+    def _listen_poste(self) -> None:
+        assert self.event_subscription is not None
+        try:
+            while not self._stop.is_set():
+                event = self.event_subscription.receive()
+                if self._stop.is_set():
+                    return
+                self._handle_poste_event(event)
+        except (ConnectionError, OSError) as error:
+            if not self._stop.is_set():
+                self.publish_event("error", {"message": str(error)})
+
+    def _handle_poste_event(self, event: PosteEvent) -> None:
+        if event.event_type != "message_available":
+            return
+        message_id = str(event.payload.get("message_id", "")).strip()
+        if not message_id:
+            return
+        envelope = self.router.message(message_id)
+        if envelope is None:
+            return
+        if envelope.sender_id == self.principal_id:
+            return
+        if self.principal_id not in envelope.recipient_ids:
+            return
+
+        # Le signal n'est qu'un réveil. On relit et accuse réception de l'enveloppe
+        # persistante avant de la pousser vers le navigateur.
+        self._acknowledge_if_pending(envelope.message_id, envelope.sender_id)
+        self.publish_event(
+            "message",
+            self._message_from_envelope(envelope).to_dict(),
+        )
 
     # ------------------------------------------------------------------
     # Conversations
@@ -174,7 +209,7 @@ class ChatGateway:
         return HistoryPage(messages=messages, has_more=has_more)
 
     # ------------------------------------------------------------------
-    # Envoi : publication directe dans La Poste
+    # Envoi : publication uniquement dans La Poste
     # ------------------------------------------------------------------
 
     def send_message(self, channel_id: str, content: str) -> ChatMessage:
@@ -189,55 +224,11 @@ class ChatGateway:
             content=text,
             at=self._now(),
         )
-        self._seen_visible.add(envelope.message_id)
         return self._message_from_envelope(envelope)
 
     # ------------------------------------------------------------------
-    # Événements temps réel : polling de La Poste, sans runtime
+    # Flux vers le navigateur (SSE)
     # ------------------------------------------------------------------
-
-    def _prime_seen(self) -> None:
-        self._seen_visible.clear()
-        for conversation in self.list_conversations():
-            try:
-                history = self.router.history(
-                    conversation.id,
-                    limit=100,
-                    principal_id=self.principal_id,
-                )
-            except Exception:
-                continue
-            self._seen_visible.update(item.message_id for item in history)
-
-    def _poll_loop(self) -> None:
-        while not self._stop.is_set():
-            try:
-                self._poll_once()
-            except Exception as error:
-                self.publish_event("error", {"message": str(error)})
-            self._stop.wait(self.poll_seconds)
-
-    def _poll_once(self) -> None:
-        for conversation in self.list_conversations():
-            history = self.router.history(
-                conversation.id,
-                limit=100,
-                principal_id=self.principal_id,
-            )
-            for item in history:
-                if item.message_id in self._seen_visible:
-                    continue
-                self._seen_visible.add(item.message_id)
-                if item.sender_id == self.principal_id:
-                    continue
-                if self.principal_id not in item.recipient_ids:
-                    continue
-
-                self._acknowledge_if_pending(item.message_id, item.sender_id)
-                self.publish_event(
-                    "message",
-                    self._message_from_envelope(item).to_dict(),
-                )
 
     def _acknowledge_if_pending(self, message_id: str, sender_id: str) -> None:
         if sender_id == self.principal_id:
