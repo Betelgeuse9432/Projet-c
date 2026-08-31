@@ -87,7 +87,7 @@ def test_llm_work_compacts_broad_state_question_to_human_scale_summary():
 
     assert content["meaning"] == "wellbeing_summary"
     assert content["overall"] == "positive"
-    assert content["energy"] == "intense"
+    assert content["energy_level"] == "very_high"
     assert content["granularity"] == "casual"
     assert content["max_details"] == 1
     assert content["do_not_enumerate_all_state_dimensions"] is True
