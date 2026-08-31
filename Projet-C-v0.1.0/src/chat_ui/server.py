@@ -52,9 +52,7 @@ class ChatUIServer:
         self.gateway = gateway
         self.host = host
         self.port = port
-
         self.static_directory = Path(__file__).parent / "static"
-
         self._server: ThreadingHTTPServer | None = None
 
     def serve_forever(self) -> None:
@@ -63,7 +61,6 @@ class ChatUIServer:
 
         class Handler(BaseHTTPRequestHandler):
             def log_message(self, format: str, *args) -> None:
-                # Évite de remplir le terminal avec chaque GET.
                 return
 
             def _client_write(self, operation) -> bool:
@@ -101,60 +98,42 @@ class ChatUIServer:
 
                 self._client_write(write_response)
 
-            def send_error_json(
-                self,
-                message: str,
-                status: HTTPStatus,
-            ) -> None:
-                self.send_json(
-                    {"error": message},
-                    status=status,
-                )
+            def send_error_json(self, message: str, status: HTTPStatus) -> None:
+                self.send_json({"error": message}, status=status)
 
             def do_GET(self) -> None:
                 parsed = urlparse(self.path)
 
-                if parsed.path == "/api/conversations":
-                    conversations = [
-                        conversation.to_dict()
-                        for conversation
-                        in gateway.list_conversations()
-                    ]
+                if parsed.path == "/api/session":
+                    self.send_json({"principal_id": gateway.principal_id})
+                    return
 
-                    self.send_json(conversations)
+                if parsed.path == "/api/conversations":
+                    self.send_json(
+                        [item.to_dict() for item in gateway.list_conversations()]
+                    )
                     return
 
                 if parsed.path == "/api/history":
                     query = parse_qs(parsed.query)
-                    channel_id = query.get(
-                        "channel_id",
-                        [None],
-                    )[0]
-
+                    channel_id = query.get("channel_id", [None])[0]
+                    raw_limit = query.get("limit", ["50"])[0]
                     if not channel_id:
                         self.send_error_json(
-                            "channel_id manquant",
-                            HTTPStatus.BAD_REQUEST,
+                            "channel_id manquant", HTTPStatus.BAD_REQUEST
                         )
                         return
-
                     try:
-                        history = gateway.get_history(
-                            channel_id
-                        )
-                    except NotImplementedError as exc:
-                        self.send_error_json(
-                            str(exc),
-                            HTTPStatus.NOT_IMPLEMENTED,
-                        )
+                        limit = int(raw_limit)
+                        page = gateway.get_history(channel_id, limit=limit)
+                    except (TypeError, ValueError) as exc:
+                        self.send_error_json(str(exc), HTTPStatus.BAD_REQUEST)
+                        return
+                    except PermissionError as exc:
+                        self.send_error_json(str(exc), HTTPStatus.FORBIDDEN)
                         return
 
-                    self.send_json(
-                        [
-                            message.to_dict()
-                            for message in history
-                        ]
-                    )
+                    self.send_json(page.to_dict())
                     return
 
                 if parsed.path == "/api/events":
@@ -165,93 +144,49 @@ class ChatUIServer:
 
             def do_POST(self) -> None:
                 parsed = urlparse(self.path)
-
                 if parsed.path != "/api/messages":
-                    self.send_error_json(
-                        "Route inconnue",
-                        HTTPStatus.NOT_FOUND,
-                    )
+                    self.send_error_json("Route inconnue", HTTPStatus.NOT_FOUND)
                     return
 
-                length_header = self.headers.get(
-                    "Content-Length"
-                )
-
                 try:
-                    length = int(length_header or "0")
+                    length = int(self.headers.get("Content-Length") or "0")
                 except ValueError:
                     self.send_error_json(
-                        "Content-Length invalide",
-                        HTTPStatus.BAD_REQUEST,
+                        "Content-Length invalide", HTTPStatus.BAD_REQUEST
                     )
                     return
 
-                if length <= 0 or length > 65536:
+                if length <= 0 or length > 131072:
                     self.send_error_json(
-                        "Corps de requête invalide",
-                        HTTPStatus.BAD_REQUEST,
+                        "Corps de requête invalide", HTTPStatus.BAD_REQUEST
                     )
                     return
 
                 try:
-                    body = self.rfile.read(length)
-                    payload = json.loads(
-                        body.decode("utf-8")
-                    )
-                except (
-                    UnicodeDecodeError,
-                    json.JSONDecodeError,
-                ):
-                    self.send_error_json(
-                        "JSON invalide",
-                        HTTPStatus.BAD_REQUEST,
-                    )
+                    payload = json.loads(self.rfile.read(length).decode("utf-8"))
+                except (UnicodeDecodeError, json.JSONDecodeError):
+                    self.send_error_json("JSON invalide", HTTPStatus.BAD_REQUEST)
                     return
 
-                channel_id = str(
-                    payload.get("channel_id", "")
-                ).strip()
-
-                content = str(
-                    payload.get("content", "")
-                ).strip()
-
+                channel_id = str(payload.get("channel_id", "")).strip()
+                content = str(payload.get("content", ""))
                 if not channel_id:
-                    self.send_error_json(
-                        "channel_id manquant",
-                        HTTPStatus.BAD_REQUEST,
-                    )
+                    self.send_error_json("channel_id manquant", HTTPStatus.BAD_REQUEST)
                     return
-
-                if not content:
-                    self.send_error_json(
-                        "message vide",
-                        HTTPStatus.BAD_REQUEST,
-                    )
+                if not content.strip():
+                    self.send_error_json("message vide", HTTPStatus.BAD_REQUEST)
                     return
 
                 try:
-                    message = gateway.send_message(
-                        channel_id,
-                        content,
-                    )
-                except NotImplementedError as exc:
-                    self.send_error_json(
-                        str(exc),
-                        HTTPStatus.NOT_IMPLEMENTED,
-                    )
-                    return
+                    message = gateway.send_message(channel_id, content)
                 except ValueError as exc:
-                    self.send_error_json(
-                        str(exc),
-                        HTTPStatus.BAD_REQUEST,
-                    )
+                    self.send_error_json(str(exc), HTTPStatus.BAD_REQUEST)
+                    return
+                except PermissionError as exc:
+                    self.send_error_json(str(exc), HTTPStatus.FORBIDDEN)
                     return
 
-                self.send_json(
-                    message.to_dict(),
-                    status=HTTPStatus.CREATED,
-                )
+                self.send_json(message.to_dict(), status=HTTPStatus.CREATED)
 
             def handle_events(self) -> None:
                 subscriber = gateway.subscribe()
@@ -278,11 +213,7 @@ class ChatUIServer:
                         return
 
                     while True:
-                        event = gateway.wait_event(
-                            subscriber,
-                            timeout=15.0,
-                        )
-
+                        event = gateway.wait_event(subscriber, timeout=15.0)
                         if event is None:
                             raw = b": keep-alive\n\n"
                         else:
@@ -307,37 +238,21 @@ class ChatUIServer:
                     gateway.unsubscribe(subscriber)
 
             def serve_static(self, request_path: str) -> None:
-                relative = request_path.lstrip("/")
-
-                if not relative:
-                    relative = "index.html"
-
-                requested = (
-                    static_directory / relative
-                ).resolve()
-
+                relative = request_path.lstrip("/") or "index.html"
+                requested = (static_directory / relative).resolve()
                 static_root = static_directory.resolve()
 
                 try:
                     requested.relative_to(static_root)
                 except ValueError:
-                    self.send_error_json(
-                        "Chemin interdit",
-                        HTTPStatus.FORBIDDEN,
-                    )
+                    self.send_error_json("Chemin interdit", HTTPStatus.FORBIDDEN)
                     return
 
                 if not requested.is_file():
-                    self.send_error_json(
-                        "Fichier introuvable",
-                        HTTPStatus.NOT_FOUND,
-                    )
+                    self.send_error_json("Fichier introuvable", HTTPStatus.NOT_FOUND)
                     return
 
-                mime_type, _ = mimetypes.guess_type(
-                    requested.name
-                )
-
+                mime_type, _ = mimetypes.guess_type(requested.name)
                 data = requested.read_bytes()
 
                 def write_response() -> None:
@@ -366,7 +281,6 @@ class ChatUIServer:
 
     def shutdown(self) -> None:
         server = self._server
-
         if server is not None:
             server.shutdown()
             server.server_close()

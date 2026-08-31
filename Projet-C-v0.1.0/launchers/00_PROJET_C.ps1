@@ -508,7 +508,7 @@ function Launch-ProjectC {
     Write-Host ""
 
     try {
-        Invoke-ProjectPython -Arguments @("-m", "chat_ui", "--project", "project.json") | Out-Null
+        Invoke-ProjectPython -Arguments @("-m", "chat_ui", "--config", "config\chat_ui.json") | Out-Null
     } finally {
         Stop-LlmWorker -Worker $worker
     }

@@ -88,8 +88,16 @@ class ProjectConfig:
         interfaces = raw["interfaces"]
         if not isinstance(services, dict) or set(services) != {"causal_motor", "la_poste", "llm_work"}:
             raise ValueError("services doit définir exactement causal_motor, la_poste et llm_work.")
-        if not isinstance(interfaces, dict) or set(interfaces) != {"chat_cli"}:
-            raise ValueError("interfaces doit définir exactement chat_cli.")
+        allowed_interfaces = {"chat_cli", "chat_ui"}
+        if (
+            not isinstance(interfaces, dict)
+            or not interfaces
+            or not set(interfaces).issubset(allowed_interfaces)
+        ):
+            raise ValueError(
+                "interfaces doit définir uniquement des interfaces supportées : "
+                "chat_cli et/ou chat_ui."
+            )
         return cls(
             schema_version="1.0",
             project_id=str(raw["project_id"]),

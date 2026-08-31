@@ -13,6 +13,7 @@ dependencies = []
 [project.scripts]
 project-c = "project_runtime.cli:main"
 project-c-chat = "chat_cli.__main__:main"
+project-c-chat-ui = "chat_ui.__main__:main"
 project-c-llm = "llm_work.cli:main"
 
 [tool.setuptools]
@@ -20,4 +21,4 @@ package-dir = {"" = "src"}
 
 [tool.setuptools.packages.find]
 where = ["src"]
-include = ["causal_motor*", "codec_protocol*", "llm_work*", "la_poste*", "project_schema*", "project_runtime*", "chat_cli*"]
+include = ["causal_motor*", "codec_protocol*", "llm_work*", "la_poste*", "project_schema*", "project_runtime*", "chat_cli*", "chat_ui*"]

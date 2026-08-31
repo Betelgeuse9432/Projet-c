@@ -1,102 +1,54 @@
 <!doctype html>
-
 <html lang="fr">
 <head>
     <meta charset="utf-8">
-
-    <meta
-        name="viewport"
-        content="width=device-width, initial-scale=1"
-    >
-
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Projet C</title>
-
-    <link
-        rel="stylesheet"
-        href="/chat.css"
-    >
+    <link rel="stylesheet" href="/chat.css">
 </head>
-
 <body>
-    <div class="app">
-        <aside class="sidebar">
+    <div id="app" class="app">
+        <aside id="sidebar" class="sidebar" aria-label="Conversations">
             <header class="sidebar-header">
-                <div class="project-logo">C</div>
-
-                <div>
-                    <div class="project-name">
-                        Projet C
-                    </div>
-
-                    <div class="project-subtitle">
-                        Conversations
-                    </div>
+                <div class="project-mark">C</div>
+                <div class="project-copy">
+                    <div class="project-name">Projet C</div>
+                    <div class="project-subtitle">Conversations</div>
                 </div>
             </header>
 
-            <nav
-                id="conversation-list"
-                class="conversation-list"
-                aria-label="Conversations"
-            >
-            </nav>
+            <nav id="conversation-list" class="conversation-list"></nav>
         </aside>
 
-        <main class="chat">
+        <main class="chat-shell">
             <header class="chat-header">
-                <div
-                    id="chat-avatar"
-                    class="avatar"
-                >
-                    N
-                </div>
+                <button id="sidebar-toggle" class="icon-button" type="button" aria-label="Afficher ou masquer les conversations">☰</button>
 
+                <div id="chat-avatar" class="avatar" aria-hidden="true">?</div>
                 <div class="chat-heading">
-                    <div
-                        id="chat-title"
-                        class="chat-title"
-                    >
-                        Nora
-                    </div>
-
-                    <div
-                        id="chat-status"
-                        class="chat-status"
-                    >
-                        Conversation privée
-                    </div>
+                    <div id="chat-title" class="chat-title">Conversation</div>
+                    <div id="chat-status" class="chat-status"></div>
                 </div>
             </header>
 
-            <section
-                id="message-area"
-                class="message-area"
-                aria-live="polite"
-            >
-                <div class="empty-state">
-                    Chargement de la conversation…
-                </div>
+            <section id="message-area" class="message-area" aria-live="polite">
+                <div id="history-loader" class="history-loader" hidden>Chargement des messages précédents…</div>
+                <div id="message-list" class="message-list"></div>
             </section>
 
-            <form
-                id="message-form"
-                class="message-form"
-            >
+            <button id="new-message-jump" class="new-message-jump" type="button" hidden>
+                ↓ Nouveau message
+            </button>
+
+            <form id="message-form" class="message-form">
                 <textarea
                     id="message-input"
                     rows="1"
-                    maxlength="4000"
+                    maxlength="100000"
                     placeholder="Écrire un message…"
                     aria-label="Message"
                 ></textarea>
-
-                <button
-                    id="send-button"
-                    type="submit"
-                    aria-label="Envoyer"
-                >
-                    ➜
-                </button>
+                <button id="send-button" class="send-button" type="submit" aria-label="Envoyer">➜</button>
             </form>
         </main>
     </div>
