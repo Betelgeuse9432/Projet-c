@@ -59,8 +59,6 @@ def test_message_notification_enters_nora_life_without_manual_runtime_pump():
         project = make_project(root, with_iris=False)
         now = datetime.now(timezone.utc)
 
-        # Initialise la DB et les canaux au même horizon temporel que le service de vie.
-        # Le but du test est le transport événementiel, pas un rattrapage de huit mois d'état.
         initialized = build_runtime(project, initialize=True, now=now)
 
         broker = PosteEventBroker("127.0.0.1", 0)
@@ -104,8 +102,6 @@ def test_event_driven_entity_route_does_not_directly_execute_other_entities():
         now = datetime.now(timezone.utc)
         runtime = build_runtime(project, initialize=True, now=now)
 
-        # Crée un message communautaire de Nora sans passer par le codec. Le but de ce test est
-        # la frontière de routage : publier n'a pas le droit d'appeler directement Iris.
         nora = runtime.entities["nora"]
         message_id = nora.engine.storage.queue_outbound(
             "bonjour communauté",
@@ -176,7 +172,6 @@ def test_full_chat_nora_llm_chat_path_runs_only_from_events():
         )
         subscriber = gateway.subscribe()
 
-        # Ordre de démarrage identique au lanceur : La Poste, entités, LLM, interface.
         entity_host.start()
         llm_service.start()
         gateway.start()
@@ -190,7 +185,18 @@ def test_full_chat_nora_llm_chat_path_runs_only_from_events():
             assert received["channel_id"] == "private:horizon:nora"
             assert "pont linguistique" in received["content"]
 
-            assert fake_llm.tasks == ["decode_message", "encode_message"]
+            # Après avoir parlé, Nora redécode volontairement sa propre formulation afin de
+            # comparer l'expression produite à son intention et décider d'une éventuelle correction.
+            assert _wait_until(
+                lambda: len(fake_llm.tasks) >= 3
+                or entity_host.loops["nora"].last_error is not None
+                or llm_service.last_error is not None
+            )
+            assert fake_llm.tasks[:3] == [
+                "decode_message",
+                "encode_message",
+                "decode_message",
+            ]
             assert entity_host.loops["nora"].last_error is None
             assert llm_service.last_error is None
 
