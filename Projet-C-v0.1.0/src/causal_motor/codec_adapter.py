@@ -136,12 +136,19 @@ class CodecAdapter:
             subject_id=self.config.subject_id,
         )
         if job.task == "encode_message":
-            violations = expression_violations(job.request, output)
-            blocking = blocking_expression_violations(violations)
-            if blocking:
-                raise ValueError(
-                    "Réponse LLM rejetée : violation du paquet communicatif : "
-                    + "; ".join(blocking)
-                )
+            metadata = reply.get("engine_metadata", {}) if isinstance(reply.get("engine_metadata"), dict) else {}
+            transported_by_poste = str(metadata.get("transport", "")) == "la_poste"
+            if not transported_by_poste:
+                # Compatibilité historique : les anciens codecs recevaient des propositions déjà
+                # verbalisées et étaient contrôlés par anchors lexicaux. Dans le nouveau trajet
+                # La Poste, llm_work reçoit le causal brut, construit le sens linguistique et Nora
+                # redécode ensuite sa phrase pour vérifier son alignement. Réappliquer ici les
+                # vieux anchors forcerait précisément le langage télémétrique que l'on retire.
+                violations = expression_violations(job.request, output)
+                blocking = blocking_expression_violations(violations)
+                if blocking:
+                    raise ValueError(
+                        "Réponse LLM rejetée : violation du paquet communicatif : "
+                        + "; ".join(blocking)
+                    )
         return job.task, output
-
