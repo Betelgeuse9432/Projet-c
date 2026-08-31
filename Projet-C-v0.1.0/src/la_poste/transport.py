@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from datetime import datetime
 from pathlib import Path
+from typing import Iterable
 
 from .events import PosteEventPublisher
 from .router import MessageRouter
@@ -10,19 +11,32 @@ from .router import MessageRouter
 class EventMessageRouter(MessageRouter):
     """MessageRouter qui ajoute le « toc toc » après une publication persistée.
 
-    SQLite reste la source de vérité. La notification est volontairement best-effort :
-    l'indisponibilité momentanée du broker ne doit jamais annuler un message déjà persisté.
-    Un consommateur qui démarre/revient doit donc réconcilier son travail pending une fois,
-    puis fonctionner uniquement par notifications.
+    SQLite reste la source de vérité. Les destinataires logiques sont réveillés normalement.
+    Des processeurs de protocole peuvent aussi être réveillés selon ``content_type`` sans devenir
+    destinataires du message ni modifier son état de livraison. La Poste reste ainsi un transport
+    générique : elle ne sait pas ce qu'est un LLM, un outil ou une entité causale.
     """
 
     def __init__(
         self,
         path: Path,
         event_publisher: PosteEventPublisher,
+        *,
+        processor_routes: dict[str, Iterable[str]] | None = None,
     ) -> None:
         super().__init__(path)
         self.event_publisher = event_publisher
+        self.processor_routes = {
+            str(content_type): tuple(
+                dict.fromkeys(
+                    str(recipient).strip()
+                    for recipient in recipients
+                    if str(recipient).strip()
+                )
+            )
+            for content_type, recipients in (processor_routes or {}).items()
+            if str(content_type).strip()
+        }
         self.last_notification_error: Exception | None = None
 
     def publish(
@@ -49,14 +63,19 @@ class EventMessageRouter(MessageRouter):
             reset_hops=reset_hops,
             max_hops=max_hops,
         )
+        wake_targets = tuple(dict.fromkeys((
+            *envelope.recipient_ids,
+            *self.processor_routes.get(envelope.content_type, ()),
+        )))
         try:
             self.event_publisher.notify_many(
-                envelope.recipient_ids,
+                wake_targets,
                 "message_available",
                 {
                     "message_id": envelope.message_id,
                     "channel_id": envelope.channel_id,
                     "sender_id": envelope.sender_id,
+                    "content_type": envelope.content_type,
                 },
             )
             self.last_notification_error = None
