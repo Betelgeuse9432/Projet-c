@@ -68,15 +68,17 @@ def _state_target_gate(decoded: dict[str, Any], self_ref: float, other_ref: floa
     ]
     if state_questions:
         other_targets = {"sender", "user", "interlocutor", "interlocuteur"}
-        self_targets = {"assistant", "self", "agent", "entity", "entite", "entité"}
         targets = {
             str(item.get("target", "")).strip().casefold()
             for item in state_questions
             if str(item.get("target", "")).strip()
         }
-        if targets & other_targets and not (targets & self_targets):
+        if targets and targets <= other_targets:
             return 0.0
-        if targets & self_targets:
+        # Dans le protocole actuel, une question `internal_state` explicitement ciblée sur
+        # autre chose que le sender vise l'entité destinataire. Le nom concret peut être
+        # `assistant`, `self` ou directement l'identifiant d'entité (`nora`, `iris`, ...).
+        if targets:
             return 1.0
 
     sender_state = any(
