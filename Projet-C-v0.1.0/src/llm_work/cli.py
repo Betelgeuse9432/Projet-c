@@ -4,7 +4,6 @@ import argparse
 import json
 from dataclasses import asdict
 from pathlib import Path
-from threading import Timer
 from typing import Any
 
 from la_poste import PosteEventPublisher, PosteEventSubscription
@@ -12,6 +11,7 @@ from project_schema import LaPosteConfig
 
 from .config import EngineConfig
 from .ollama import OllamaClient, OllamaError
+from .service import EventDrivenLLMService
 from .worker import SharedLLMWorker
 
 
@@ -52,83 +52,6 @@ def build(config_path: Path) -> tuple[EngineConfig, OllamaClient, SharedLLMWorke
     return config, client, SharedLLMWorker(config, config_path, client)
 
 
-def _subject_by_source_name(worker: SharedLLMWorker) -> dict[str, str]:
-    mapping: dict[str, str] = {}
-    for source in worker.sources:
-        name = str(source.config.name)
-        subject_id = str(source.config.subject_id)
-        if name in mapping and mapping[name] != subject_id:
-            raise ValueError(f"Nom de source llm_work ambigu : {name}")
-        mapping[name] = subject_id
-    return mapping
-
-
-def _safe_notify(
-    publisher: PosteEventPublisher,
-    recipient_id: str,
-    event_type: str,
-    payload: dict[str, Any],
-) -> None:
-    try:
-        publisher.notify(recipient_id, event_type, payload)
-    except (OSError, ConnectionError, TimeoutError):
-        # La réponse/job reste durable dans sa mailbox filesystem. Le destinataire fera une
-        # réconciliation unique à son prochain démarrage si le signal est perdu.
-        pass
-
-
-def _schedule_retry(
-    publisher: PosteEventPublisher,
-    subject_id: str,
-    job_id: str,
-    delay: float,
-) -> None:
-    def wake() -> None:
-        _safe_notify(
-            publisher,
-            "llm_work",
-            "codec_job_available",
-            {"entity_id": subject_id, "job_id": job_id, "retry": True},
-        )
-
-    timer = Timer(max(0.05, float(delay)), wake)
-    timer.daemon = True
-    timer.start()
-
-
-def _publish_cycle_results(
-    worker: SharedLLMWorker,
-    publisher: PosteEventPublisher,
-    results: list[dict[str, Any]],
-) -> None:
-    subject_by_name = _subject_by_source_name(worker)
-    for item in results:
-        dump(item)
-        source_name = str(item.get("source", ""))
-        subject_id = subject_by_name.get(source_name)
-        job_id = str(item.get("job_id", "")).strip()
-        status = str(item.get("status", "")).strip()
-        if not subject_id or not job_id:
-            continue
-
-        if status in {"answered", "already_answered", "dead_letter"}:
-            _safe_notify(
-                publisher,
-                subject_id,
-                "codec_reply_available",
-                {"entity_id": subject_id, "job_id": job_id, "status": status},
-            )
-            continue
-
-        if status == "error" and item.get("retry_in_seconds") is not None:
-            _schedule_retry(
-                publisher,
-                subject_id,
-                job_id,
-                float(item["retry_in_seconds"]),
-            )
-
-
 def main() -> int:
     args = parser().parse_args()
     if args.command == "init":
@@ -163,9 +86,12 @@ def main() -> int:
     if args.command == "run":
         poste_config = LaPosteConfig.load(args.la_poste_config.resolve())
         event_host, event_port = poste_config.event_address()
-        publisher = PosteEventPublisher(event_host, event_port)
-        subscription = PosteEventSubscription(event_host, event_port, "llm_work")
-        subscription.connect()
+        service = EventDrivenLLMService(
+            worker,
+            PosteEventPublisher(event_host, event_port),
+            PosteEventSubscription(event_host, event_port, "llm_work"),
+            result_handler=dump,
+        )
 
         print(
             f"Codec LLM actif — modèle={config.model}, sources={len(config.sources)}. "
@@ -173,27 +99,11 @@ def main() -> int:
             flush=True,
         )
 
-        wakeups = 0
         try:
-            # Une seule réconciliation au démarrage récupère les jobs persistés pendant l'arrêt.
-            startup_results = worker.process_cycle()
-            _publish_cycle_results(worker, publisher, startup_results)
-            wakeups += 1
-            if args.cycles and wakeups >= args.cycles:
-                return 0
-
-            while True:
-                event = subscription.receive()
-                if event.event_type != "codec_job_available":
-                    continue
-                results = worker.process_cycle()
-                _publish_cycle_results(worker, publisher, results)
-                wakeups += 1
-                if args.cycles and wakeups >= args.cycles:
-                    break
+            service.run_forever(max_wakeups=args.cycles)
         except KeyboardInterrupt:
             print("Service LLM arrêté proprement.")
         finally:
-            subscription.close()
+            service.stop()
         return 0
     return 1
