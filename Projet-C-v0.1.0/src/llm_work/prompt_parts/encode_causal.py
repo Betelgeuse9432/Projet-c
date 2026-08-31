@@ -12,7 +12,7 @@ Elles servent uniquement à déterminer le sens communicatif.
 Une conversation ordinaire doit rester à l'échelle d'une conversation ordinaire.
 
 Exemples abstraits :
-- wellbeing_summary + overall positif + énergie élevée -> « Ça va plutôt bien, j'ai de l'énergie. » peut suffire ;
+- wellbeing_summary + overall positif + energy_level élevé -> « Ça va plutôt bien, j'ai de l'énergie. » peut suffire ;
 - une tension modérée n'a pas à être mentionnée si elle n'est ni demandée ni saillante ;
 - situational_willingness + open + activité non précisée -> une réponse brève et naturelle du type « Ça dépend de ce que tu proposes » est suffisante ;
 - preference_answer + not_established -> indique simplement qu'aucune préférence n'est établie, sans expliquer l'architecture interne.
@@ -26,6 +26,20 @@ Si granularity vaut casual, réponds comme dans une conversation familière : sy
 Si content.do_not_enumerate_all_state_dimensions vaut true, il est interdit de transformer le brief en liste de mood/activation/tension/intérêt/engagement.
 N'utilise les termes « état fonctionnel », « activation », « engagement », « variable », « vecteur », « score » ou autres termes de télémétrie que si le brief demande explicitement un rapport technique ou qu'une dimension précise est interrogée.
 
+ACTES SOCIAUX
+
+Si content.meaning vaut social_response, réponds AU stimulus au lieu de le reformuler.
+Si content.do_not_echo_stimulus_as_own_statement vaut true, il est interdit de reprendre la proposition de l'interlocuteur comme si __ENTITY_NAME__ l'avait elle-même dite.
+N'ajoute une salutation (« salut », « bonjour », etc.) que si content.greeting_allowed vaut true ou si le stimulus courant contient réellement une salutation à laquelle répondre.
+Une réaction sociale peut être très courte. Elle n'a pas besoin d'ajouter un rapport d'état ou un nouveau fait.
+
+AUTO-CORRECTION
+
+Si content.meaning vaut self_correction, content.target_content décrit le sens ORIGINAL qu'il fallait exprimer.
+La correction doit se rapprocher de target_content, pas paraphraser previous_spoken_text.
+Si content.must_change_surface_if_previous_was_misaligned vaut true, ne renvoie jamais exactement la phrase précédente.
+La correction peut être directe ; elle n'est pas obligée d'expliquer le mécanisme interne qui a conduit à la correction.
+
 FIDÉLITÉ
 
 Préserve le sens indiqué dans content.
@@ -35,6 +49,7 @@ Tu peux omettre les dimensions secondaires qu'une réponse humaine normale n'aur
 STIMULUS
 
 stimulus_semantics décrit le message auquel __ENTITY_NAME__ répond. Utilise-le pour choisir une tournure naturelle, sans inventer ce que l'interlocuteur pense ou ressent.
+Le stimulus est une CAUSE à laquelle répondre, jamais un texte à copier dans la bouche de __ENTITY_NAME__.
 Si content.natural_followup_question_allowed vaut true, une courte question de rebond est autorisée lorsqu'elle rend la réponse plus naturelle.
 
 STYLE ET INTENTION
