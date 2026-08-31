@@ -63,6 +63,9 @@ def main() -> int:
     ).resolve()
     event_host = str(poste_config.get("event_host") or "127.0.0.1")
     event_port = int(poste_config.get("event_port") or 8770)
+    processor_routes = poste_config.get("content_processors", {})
+    if not isinstance(processor_routes, dict):
+        raise RuntimeError("content_processors invalide dans la configuration de La Poste.")
 
     host = str(args.host or config.get("host") or "127.0.0.1")
     port = int(args.port or config.get("port") or 8765)
@@ -73,7 +76,11 @@ def main() -> int:
     print(f"Principal : {principal_id}")
 
     publisher = PosteEventPublisher(event_host, event_port)
-    router = EventMessageRouter(router_path, publisher)
+    router = EventMessageRouter(
+        router_path,
+        publisher,
+        processor_routes=processor_routes,
+    )
     subscription = PosteEventSubscription(event_host, event_port, principal_id)
     gateway = ChatGateway(
         router,
