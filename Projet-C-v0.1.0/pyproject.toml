@@ -12,6 +12,7 @@ dependencies = []
 
 [project.scripts]
 project-c = "project_runtime.cli:main"
+project-c-poste = "la_poste.__main__:main"
 project-c-chat = "chat_cli.__main__:main"
 project-c-chat-ui = "chat_ui.__main__:main"
 project-c-llm = "llm_work.cli:main"
