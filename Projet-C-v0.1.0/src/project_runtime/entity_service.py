@@ -149,6 +149,7 @@ class EntityLifeLoop:
                         entity,
                         str(message["message_id"]),
                         now,
+                        dispatch_entities=False,
                     )
                 )
             except RuntimeError as error:
