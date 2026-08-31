@@ -4,7 +4,7 @@ import json
 
 from codec_protocol.poste import request_from_job
 from codec_protocol.version import PROTOCOL_VERSION
-from llm_work.language_bridge import language_brief_from_causal_frame
+from llm_work.prompts import build_prompt
 
 
 def _encode_request() -> dict:
@@ -80,15 +80,25 @@ def test_la_poste_codec_request_contains_causal_data_not_prefabricated_french():
     assert "Mon état fonctionnel" not in serialized
 
 
-def test_llm_work_compacts_broad_state_question_to_human_scale_summary():
+def test_llm_work_passes_causal_frame_without_python_semantic_rewrite():
     transported = request_from_job(_encode_request(), causal_seq=7)
-    brief = language_brief_from_causal_frame(transported["causal_frame"])
-    content = brief["content"]
+    _, prompt = build_prompt(transported)
+    raw_data = prompt.split("DONNÉES :\n", 1)[1]
+    payload = json.loads(raw_data)
+    frame = payload["causal_frame"]
 
-    assert content["meaning"] == "wellbeing_summary"
-    assert content["overall"] == "positive"
-    assert content["energy_level"] == "very_high"
-    assert content["granularity"] == "casual"
-    assert content["max_details"] == 1
-    assert content["do_not_enumerate_all_state_dimensions"] is True
-    assert content["notable_caveats"] == []
+    assert frame["state_basis"]["current_state"] == {
+        "mood": "positive",
+        "activation": "intense",
+        "tension": "moderate",
+        "interest": "moderate",
+        "engagement": "very_high",
+    }
+    assert frame["selected_sources"] == ["current_state"]
+    assert frame["semantic_focus"] == ["current_state"]
+    serialized_frame = json.dumps(frame, ensure_ascii=False)
+    assert "wellbeing_summary" not in serialized_frame
+    assert "energy_level" not in serialized_frame
+    assert "preference_answer" not in serialized_frame
+    assert "situational_willingness" not in serialized_frame
+    assert "social_response" not in serialized_frame
