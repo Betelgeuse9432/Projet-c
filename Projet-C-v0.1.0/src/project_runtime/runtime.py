@@ -189,8 +189,20 @@ class ProjectRuntime:
         return result
 
     def route_entity_outbound(
-        self, entity: EntityRuntime, message_id: str, now: datetime | None = None
+        self,
+        entity: EntityRuntime,
+        message_id: str,
+        now: datetime | None = None,
+        *,
+        dispatch_entities: bool = True,
     ) -> dict[str, Any]:
+        """Publie un message sortant d'entité dans La Poste.
+
+        `dispatch_entities=True` conserve la frontière historique utilisée par les tests et les
+        outils synchrones. Le service de vie événementiel passe False : la publication persistante
+        déclenche alors uniquement les notifications La Poste, et chaque destinataire intègre le
+        message dans sa propre boucle causale.
+        """
         at = now or utc_now()
         local = entity.engine.storage.outbound_message(message_id)
         if local is None:
@@ -212,7 +224,7 @@ class ProjectRuntime:
         local_delivery = entity.engine.deliver_message(
             message_id, at, routed_envelope=envelope.to_dict()
         )
-        downstream = self.scheduler.dispatch(envelope, at)
+        downstream = self.scheduler.dispatch(envelope, at) if dispatch_entities else []
         return {
             "envelope": envelope.to_dict(),
             "local_delivery": local_delivery,
