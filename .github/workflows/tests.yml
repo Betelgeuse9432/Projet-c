@@ -15,7 +15,7 @@ on:
       - behavior/causal-speech-agency
 
 jobs:
-  unittest:
+  pytest:
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -34,5 +34,5 @@ jobs:
       - name: Install test dependency
         run: python -m pip install pytest
 
-      - name: Run test suite
-        run: python -m unittest discover -s tests -t . -p "test_*.py"
+      - name: Run full pytest suite
+        run: python -m pytest -q
