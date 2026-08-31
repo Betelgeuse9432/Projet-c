@@ -27,7 +27,7 @@ def compact_semantic_frame(decoded: dict[str, Any] | None) -> dict[str, Any]:
                 continue
             clean: dict[str, Any] = {}
             for key, value in item.items():
-                if key in {"surface", "text", "object", "target", "aspect", "domain", "type", "subtype", "predicate", "subject", "state", "source", "temporal_scope", "answer_form", "style", "action"}:
+                if key in {"surface", "text", "object", "target", "aspect", "domain", "type", "subtype", "predicate", "subject", "state", "source", "temporal_scope", "answer_form", "style", "action", "entity"}:
                     clean[key] = _text(value, 240)
                 elif key in {"polarity", "explicit", "ambiguous"}:
                     clean[key] = bool(value)
@@ -62,6 +62,7 @@ def compact_semantic_frame(decoded: dict[str, Any] | None) -> dict[str, Any]:
         "questions": limited_dict_list("questions", 4),
         "requests": limited_dict_list("requests", 4),
         "propositions": limited_dict_list("propositions", 8),
+        "expressed_states": limited_dict_list("expressed_states", 6),
         "dialogue_relation": {
             "type": _text(relation.get("type"), 120),
             "target_turn": _text(relation.get("target_turn"), 120),
@@ -185,12 +186,19 @@ def compact_intent(intent: dict[str, Any] | None, *, include_basis: bool = True)
     if include_basis:
         original_context = grounding.get("context_only", {}) if isinstance(grounding.get("context_only"), dict) else {}
         recent_dialogue = original_context.get("recent_dialogue", []) if isinstance(original_context.get("recent_dialogue"), list) else []
+        raw_basis = grounding.get("answer_basis", {}) if isinstance(grounding.get("answer_basis"), dict) else {}
         result["grounding"] = {
-            "answer_basis": compact_answer_basis(grounding.get("answer_basis", {})),
+            "answer_basis": compact_answer_basis(raw_basis),
             "context_only": {
                 "recent_dialogue": [_compact_dialogue(item) for item in recent_dialogue[-4:]],
             },
         }
+        # Le stimulus courant est de l'évidence conversationnelle, pas une source interne.
+        # On le conserve donc séparément du grounding factuel. Cette trace est essentielle
+        # pour qu'une réaction sociale et une éventuelle auto-correction restent attachées
+        # au message auquel elles répondent.
+        if isinstance(raw_basis.get("current_stimulus"), dict):
+            result["stimulus_semantics"] = compact_semantic_frame(raw_basis["current_stimulus"])
     return result
 
 
@@ -227,13 +235,17 @@ def compact_for_encode(intent: dict[str, Any] | None) -> dict[str, Any]:
         ] if isinstance(raw_payload.get("selected_sources"), list) else []
 
     vector = intent.get("intent_vector", {}) if isinstance(intent.get("intent_vector"), dict) else {}
-    needs_stimulus = max(
-        float(vector.get("creative", 0.0) or 0.0),
-        float(vector.get("clarify", 0.0) or 0.0),
-        float(vector.get("ask", 0.0) or 0.0),
-        float(vector.get("correct", 0.0) or 0.0),
-        float(vector.get("acknowledge", 0.0) or 0.0),
-    ) >= 0.35
+    needs_stimulus = (
+        max(
+            float(vector.get("creative", 0.0) or 0.0),
+            float(vector.get("clarify", 0.0) or 0.0),
+            float(vector.get("ask", 0.0) or 0.0),
+            float(vector.get("correct", 0.0) or 0.0),
+            float(vector.get("acknowledge", 0.0) or 0.0),
+            float(vector.get("social_contact", 0.0) or 0.0),
+        ) >= 0.35
+        or payload_act in {"acknowledge", "social_contact", "self_correct"}
+    )
     grounding = intent.get("grounding", {}) if isinstance(intent.get("grounding"), dict) else {}
     raw_basis = grounding.get("answer_basis", {}) if isinstance(grounding.get("answer_basis"), dict) else {}
     if needs_stimulus and isinstance(raw_basis.get("current_stimulus"), dict):
