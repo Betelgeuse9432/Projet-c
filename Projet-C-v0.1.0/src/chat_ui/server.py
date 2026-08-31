@@ -50,6 +50,10 @@ class ChatUIServer:
             def do_GET(self) -> None:
                 parsed = urlparse(self.path)
 
+                if parsed.path == "/api/session":
+                    self.send_json({"principal_id": gateway.principal_id})
+                    return
+
                 if parsed.path == "/api/conversations":
                     self.send_json(
                         [item.to_dict() for item in gateway.list_conversations()]
