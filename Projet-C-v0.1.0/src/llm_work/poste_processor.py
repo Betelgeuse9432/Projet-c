@@ -7,7 +7,6 @@ from codec_protocol import blocking_expression_violations, expression_violations
 from codec_protocol.version import PROTOCOL_VERSION
 
 from .config import EngineConfig
-from .language_bridge import language_brief_from_causal_frame
 from .ollama import GenerationResult
 from .prompts import build_prompt
 from .schemas import schema_for, validate_output
@@ -24,7 +23,7 @@ class PosteCodecProcessor:
     """Cœur linguistique de llm_work pour les messages transportés par La Poste.
 
     Il ne possède aucune mailbox et ne décide aucun comportement. Le moteur causal fournit une
-    représentation causale ; ce processeur la transforme en prompt adapté au LLM et retourne une
+    représentation causale ; ce processeur explique ce contrat au LLM et retourne une
     représentation décodée ou une phrase. L'autorité transport est celle de La Poste.
     """
 
@@ -98,19 +97,23 @@ class PosteCodecProcessor:
         return " ".join(str(value or "").casefold().split()).strip(" .!?;,:\"'«»")
 
     @classmethod
-    def _bridge_blocking_violations(
+    def _causal_blocking_violations(
         cls,
-        brief: dict[str, Any] | None,
+        frame: dict[str, Any] | None,
         output: dict[str, Any],
     ) -> list[str]:
-        if not isinstance(brief, dict):
+        """Gardes structurels du transport causal, sans décider la formulation."""
+        if not isinstance(frame, dict):
             return []
-        content = brief.get("content", {}) if isinstance(brief.get("content"), dict) else {}
-        if content.get("meaning") != "self_correction":
+        selected = frame.get("selected_intention", {}) if isinstance(frame.get("selected_intention"), dict) else {}
+        is_self_correction = (
+            str(frame.get("decision_origin", "")) == "self_perception"
+            or str(selected.get("kind", "")) == "self_correct"
+        )
+        if not is_self_correction:
             return []
-        if not content.get("must_change_surface_if_previous_was_misaligned"):
-            return []
-        previous = cls._surface_key(content.get("previous_spoken_text"))
+        basis = frame.get("state_basis", {}) if isinstance(frame.get("state_basis"), dict) else {}
+        previous = cls._surface_key(basis.get("previous_spoken_text"))
         current = cls._surface_key(output.get("text"))
         if previous and current == previous:
             return [
@@ -122,11 +125,6 @@ class PosteCodecProcessor:
         request = self._validate_request(raw_request)
         task = str(request["task"])
         causal_frame = request.get("causal_frame", {}) if isinstance(request.get("causal_frame"), dict) else {}
-        language_brief = (
-            language_brief_from_causal_frame(causal_frame)
-            if task == "encode_message"
-            else None
-        )
         maximum_attempts = 3 if task == "encode_message" else 1
         correction: list[str] | None = None
         rejected: list[str] = []
@@ -155,9 +153,9 @@ class PosteCodecProcessor:
 
             diagnostics = expression_violations(self._guard_request(request), output)
             blocking = list(blocking_expression_violations(diagnostics))
-            bridge_blocking = self._bridge_blocking_violations(language_brief, output)
-            diagnostics.extend(bridge_blocking)
-            blocking.extend(bridge_blocking)
+            causal_blocking = self._causal_blocking_violations(causal_frame, output)
+            diagnostics.extend(causal_blocking)
+            blocking.extend(causal_blocking)
             if not blocking:
                 break
             rejected.extend(blocking)
@@ -191,7 +189,6 @@ class PosteCodecProcessor:
             },
         }
         trigger = request.get("trigger", {}) if isinstance(request.get("trigger"), dict) else {}
-        content = language_brief.get("content", {}) if isinstance(language_brief, dict) and isinstance(language_brief.get("content"), dict) else {}
         result = {
             "job_id": request["job_id"],
             "source": str(self.source(str(request["subject_id"])).name),
@@ -207,12 +204,18 @@ class PosteCodecProcessor:
             "transport": "la_poste",
         }
         if task == "encode_message":
+            selected = causal_frame.get("selected_intention", {}) if isinstance(causal_frame.get("selected_intention"), dict) else {}
+            plan = causal_frame.get("speech_plan", {}) if isinstance(causal_frame.get("speech_plan"), dict) else {}
             result.update({
                 "decision_origin": str(causal_frame.get("decision_origin", "")),
                 "source_message_id": str(trigger.get("source_message_id", "")),
-                "brief_meaning": str(content.get("meaning", "")),
+                "selected_intention": str(selected.get("kind", "")),
+                "speech_act": str(plan.get("act", "")),
                 "selected_sources": [str(value) for value in causal_frame.get("selected_sources", [])]
                 if isinstance(causal_frame.get("selected_sources"), list)
+                else [],
+                "semantic_focus": [str(value) for value in causal_frame.get("semantic_focus", [])]
+                if isinstance(causal_frame.get("semantic_focus"), list)
                 else [],
             })
         return ProcessedCodecMessage(reply=reply, log=result)
