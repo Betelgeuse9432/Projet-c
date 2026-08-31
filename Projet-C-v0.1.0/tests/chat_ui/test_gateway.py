@@ -3,7 +3,14 @@ from __future__ import annotations
 from datetime import datetime, timezone, timedelta
 
 from chat_ui.gateway import ChatGateway
-from la_poste import Channel, MessageRouter
+from la_poste import (
+    Channel,
+    EventMessageRouter,
+    MessageRouter,
+    PosteEventBroker,
+    PosteEventPublisher,
+    PosteEventSubscription,
+)
 
 
 def make_gateway(tmp_path):
@@ -19,6 +26,20 @@ def make_gateway(tmp_path):
         now,
     )
     return router, ChatGateway(router, principal_id="horizon")
+
+
+def make_event_router(tmp_path, publisher):
+    router = EventMessageRouter(tmp_path / "router.db", publisher)
+    router.register_channel(
+        Channel(
+            channel_id="private:horizon:nora",
+            kind="private",
+            visibility="private",
+            members=("horizon", "nora"),
+        ),
+        datetime.now(timezone.utc),
+    )
+    return router
 
 
 def test_gateway_lists_channels_from_la_poste(tmp_path):
@@ -72,23 +93,60 @@ def test_send_message_publishes_directly_to_la_poste(tmp_path):
     assert stored.channel_id == "private:horizon:nora"
 
 
-def test_poll_receives_new_poste_message_without_runtime(tmp_path):
-    router, gateway = make_gateway(tmp_path)
-    gateway._prime_seen()
+def test_send_message_causes_la_poste_toc_toc_for_nora(tmp_path):
+    broker = PosteEventBroker("127.0.0.1", 0)
+    broker.start()
+    host, port = broker.address
+    subscription = PosteEventSubscription(host, port, "nora")
+
+    try:
+        subscription.connect()
+        router = make_event_router(tmp_path, PosteEventPublisher(host, port))
+        gateway = ChatGateway(router, principal_id="horizon")
+
+        sent = gateway.send_message("private:horizon:nora", "toc toc")
+        event = subscription.receive()
+
+        assert event.event_type == "message_available"
+        assert event.recipient_id == "nora"
+        assert event.payload["message_id"] == sent.id
+        assert event.payload["channel_id"] == "private:horizon:nora"
+        assert event.payload["sender_id"] == "horizon"
+    finally:
+        subscription.close()
+        broker.shutdown()
+
+
+def test_chat_receives_new_message_only_when_la_poste_notifies(tmp_path):
+    broker = PosteEventBroker("127.0.0.1", 0)
+    broker.start()
+    host, port = broker.address
+    subscription = PosteEventSubscription(host, port, "horizon")
+
+    router = make_event_router(tmp_path, PosteEventPublisher(host, port))
+    gateway = ChatGateway(
+        router,
+        principal_id="horizon",
+        event_subscription=subscription,
+    )
     subscriber = gateway.subscribe()
 
-    envelope = router.publish(
-        sender_id="nora",
-        channel_id="private:horizon:nora",
-        content="message spontané",
-        at=datetime.now(timezone.utc),
-    )
+    try:
+        gateway.start()
+        envelope = router.publish(
+            sender_id="nora",
+            channel_id="private:horizon:nora",
+            content="message spontané",
+            at=datetime.now(timezone.utc),
+        )
 
-    gateway._poll_once()
-    event = gateway.wait_event(subscriber, timeout=0.1)
+        event = gateway.wait_event(subscriber, timeout=1.0)
 
-    assert event is not None
-    assert event["type"] == "message"
-    assert event["payload"]["id"] == envelope.message_id
-    assert event["payload"]["content"] == "message spontané"
-    assert "horizon" not in router.pending_recipients(envelope.message_id)
+        assert event is not None
+        assert event["type"] == "message"
+        assert event["payload"]["id"] == envelope.message_id
+        assert event["payload"]["content"] == "message spontané"
+        assert "horizon" not in router.pending_recipients(envelope.message_id)
+    finally:
+        gateway.stop()
+        broker.shutdown()
