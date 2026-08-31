@@ -47,6 +47,14 @@ Ne confonds jamais :
 - l'entité qui doit répondre ;
 - l'objet sur lequel porte la question.
 
+Pour les questions du domaine desire, l'aspect doit conserver la différence entre :
+- une préférence concernant un objet ou un sujet précis, par exemple preference_about_<sujet> ;
+- une disposition actuelle à participer à une activité avec le sender, par exemple willingness_to_do_something_together, avec un filtre with_sender ;
+- une question générale sur les désirs, priorités ou objectifs actuels.
+
+Ne réduis jamais ces trois cas à un même desire générique.
+Les filters doivent conserver les contraintes utiles comme l'objet de la préférence ou le fait qu'une activité est proposée avec le sender.
+
 Exemple conceptuel :
 « Que penses-tu de moi ? »
 destinataire conversationnel = assistant
@@ -83,6 +91,9 @@ Indique si le message :
 - le corrige ;
 - change de sujet ;
 - ou est indépendant.
+
+Le fait que deux questions successives appartiennent au même domaine général, par exemple desire, ne suffit jamais à en faire une continuation.
+Une nouvelle question explicite portant sur un autre objet ou une autre action doit rester un nouveau tour, même si elle arrive juste après une autre question du même domaine.
 
 Une réaction sociale courte comme « d'accord lol » peut viser le tour précédent sans demander de prolonger son contenu factuel.
 Le contexte sert uniquement à interpréter le message courant.
