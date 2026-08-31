@@ -2,6 +2,5 @@
   "principal_id": "horizon",
   "la_poste_config": "la_poste.json",
   "host": "127.0.0.1",
-  "port": 8765,
-  "poll_seconds": 0.25
+  "port": 8765
 }
