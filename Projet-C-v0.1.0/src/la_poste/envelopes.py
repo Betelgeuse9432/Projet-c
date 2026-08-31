@@ -1,15 +1,23 @@
 from __future__ import annotations
 
+import re
 from dataclasses import asdict, dataclass
 from typing import Any
 
 VALID_VISIBILITIES = {"private", "community"}
 VALID_CHANNEL_KINDS = {"private", "community"}
 MAX_MESSAGE_CHARACTERS = 100_000
+CONTENT_TYPE_PATTERN = re.compile(r"^[a-z][a-z0-9_.-]{0,63}$")
+
 
 @dataclass(frozen=True, slots=True)
 class MessageEnvelope:
-    """Enveloppe de transport immuable. Le codec n'a aucune autorité sur ces champs."""
+    """Enveloppe de transport immuable et agnostique au sens transporté.
+
+    ``content_type`` décrit uniquement le protocole du contenu. La Poste ne maintient pas de
+    liste métier fermée : langage humain, représentation causale, commande d'outil ou résultat
+    d'outil doivent pouvoir emprunter le même transport sans ajouter de logique sémantique ici.
+    """
 
     message_id: str
     channel_id: str
@@ -17,7 +25,7 @@ class MessageEnvelope:
     recipient_ids: tuple[str, ...]
     visibility: str
     content_type: str
-    content: str  # source brute immuable
+    content: str  # source brute immuable ; JSON canonique pour les contenus structurés
     normalized_content: str
     created_at: str
     reply_to: str | None = None
@@ -34,8 +42,11 @@ class MessageEnvelope:
             raise ValueError("sender_id est vide.")
         if self.visibility not in VALID_VISIBILITIES:
             raise ValueError(f"Visibilité invalide : {self.visibility}")
-        if self.content_type != "human_language":
-            raise ValueError("Seul content_type='human_language' est supporté en v0.7.")
+        if not CONTENT_TYPE_PATTERN.fullmatch(str(self.content_type)):
+            raise ValueError(
+                "content_type invalide : utiliser un identifiant protocolaire en minuscules "
+                "([a-z][a-z0-9_.-]{0,63})."
+            )
         if not self.content.strip():
             raise ValueError("Le contenu du message est vide.")
         if len(self.content) > MAX_MESSAGE_CHARACTERS:
