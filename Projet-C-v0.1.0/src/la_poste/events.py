@@ -288,7 +288,18 @@ class PosteEventSubscription:
     def receive(self) -> PosteEvent:
         if self._stream is None:
             self.connect()
-        raw = _read_line(self._stream)
+        stream = self._stream
+        if stream is None:
+            raise ConnectionError("Connexion La Poste fermée.")
+        try:
+            raw = _read_line(stream)
+        except ValueError as error:
+            # Fermer le makefile depuis le thread de contrôle réveille readline() avec
+            # ValueError("read of closed file") sur CPython. Pour le consommateur, c'est
+            # simplement une fermeture de connexion, pas une erreur de protocole.
+            if self._stream is None or getattr(stream, "closed", False):
+                raise ConnectionError("Connexion La Poste fermée.") from error
+            raise
         if raw.get("op") != "event" or not isinstance(raw.get("event"), dict):
             raise ValueError("Notification La Poste inattendue.")
         event = PosteEvent.from_dict(raw["event"])
