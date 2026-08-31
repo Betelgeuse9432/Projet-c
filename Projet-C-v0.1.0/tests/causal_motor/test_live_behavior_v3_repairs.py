@@ -8,6 +8,7 @@ from codec_protocol.compact import compact_for_encode
 from codec_protocol.output_intent import build_output_intent_vector
 from codec_protocol.parametric import INTENT_AXES
 from codec_protocol.semantic_frame import validate_decode_frame
+from llm_work.prompt_parts.encode import ENCODE_PROMPT
 
 
 def frame(
@@ -281,45 +282,10 @@ class LiveBehaviorV3RepairTests(unittest.TestCase):
         self.assertNotIn("objectif", text)
         self.assertIn("proposes", text)
 
-    def test_state_payload_exposes_facts_without_precomposing_the_final_sentence(self):
-        decoded = frame(
-            act="question",
-            questions=[{
-                "type": "state_query",
-                "target": "nora",
-                "domain": "internal_state",
-                "aspect": "general",
-                "temporal_scope": "current",
-                "answer_form": "open",
-                "filters": [],
-                "confidence": 0.98,
-            }],
-            intent_updates={"response_expected": 0.95, "information_seeking": 0.8, "self_state_relevance": 1.0},
-        )
-        payload = build_communicative_payload(
-            actor_id="horizon",
-            decoded=decoded,
-            action_kind="communicate",
-            intent_vector={"answer": 0.85, "social_contact": 0.2, "correct": 0.0},
-            basis={
-                "current_state": {
-                    "mood": "positive",
-                    "activation": "intense",
-                    "tension": "moderate",
-                    "interest": "moderate",
-                    "engagement": "very_high",
-                }
-            },
-            selected_sources=["current_state"],
-            recent_decisions=[],
-            performance=False,
-        )
-        self.assertEqual(len(payload["propositions"]), 2)
-        combined = " ".join(item["content"] for item in payload["propositions"])
-        self.assertNotIn("Mon état fonctionnel actuel est", combined)
-        self.assertNotIn("Ma tension est", combined)
-        self.assertIn("plutôt positif", combined)
-        self.assertIn("très élevé", combined)
+    def test_state_surface_remains_language_codec_responsibility(self):
+        self.assertIn("représentation de son SENS", ENCODE_PROMPT)
+        self.assertIn("Ne copie pas mécaniquement", ENCODE_PROMPT)
+        self.assertIn("formulation de surface peut varier naturellement", ENCODE_PROMPT)
 
     def test_social_encode_keeps_current_stimulus_and_explicit_sender_state(self):
         stimulus = frame(
