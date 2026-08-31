@@ -237,6 +237,7 @@ class PosteEventPublisher:
             stream.write(_encode_line({"op": "notify", "event": event.to_dict()}))
             stream.flush()
             response = _read_line(stream)
+            stream.close()
         if response.get("ok") is not True:
             raise RuntimeError("La Poste a refusé la notification.")
         return int(response.get("delivered_subscribers", 0))
@@ -299,6 +300,14 @@ class PosteEventSubscription:
         stream, connection = self._stream, self._socket
         self._stream = None
         self._socket = None
+
+        # shutdown() interrompt immédiatement un receive()/readline() bloqué dans un autre
+        # thread. Fermer seulement le makefile peut sinon attendre que ce thread rende la main.
+        if connection is not None:
+            try:
+                connection.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
         if stream is not None:
             try:
                 stream.close()
