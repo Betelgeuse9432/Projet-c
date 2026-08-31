@@ -1,4 +1,4 @@
-﻿param(
+param(
     [switch]$Start
 )
 
@@ -21,7 +21,6 @@ if ([string]::IsNullOrWhiteSpace($env:PYTHONPATH)) {
 $script:PythonExe = $null
 $script:ProjectConfig = $null
 $script:LlmConfig = $null
-$script:WorkerPidFile = $null
 
 function Read-JsonFile {
     param([Parameter(Mandatory=$true)][string]$Path)
@@ -39,15 +38,12 @@ function Resolve-Python {
     }
 
     $candidates = @()
-
     $venvPython = Join-Path $Root ".venv\Scripts\python.exe"
-
     if (Test-Path -LiteralPath $venvPython) {
         $candidates += $venvPython
     }
 
     $pythonCommand = Get-Command python -ErrorAction SilentlyContinue
-
     if ($pythonCommand) {
         $candidates += $pythonCommand.Source
     }
@@ -55,34 +51,21 @@ function Resolve-Python {
     foreach ($candidate in $candidates) {
         try {
             $output = & $candidate -c "import sys; print(f'{sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro}')" 2>$null
-
-            $exitCode = $LASTEXITCODE
-
-            if ($exitCode -ne 0) {
+            if ($LASTEXITCODE -ne 0 -or -not $output) {
                 continue
             }
-
-            if (-not $output) {
-                continue
-            }
-
             $versionText = ([string](@($output)[0])).Trim()
-
             try {
                 $version = [version]$versionText
-            }
-            catch {
+            } catch {
                 continue
             }
-
             if ($version -lt [version]"3.11.0") {
                 continue
             }
-
             $script:PythonExe = $candidate
             return $true
-        }
-        catch {
+        } catch {
             continue
         }
     }
@@ -105,8 +88,7 @@ function Invoke-ProjectPython {
     } else {
         & $script:PythonExe @Arguments 2>&1 | Out-Host
     }
-    $exitCode = $LASTEXITCODE
-    return $exitCode
+    return $LASTEXITCODE
 }
 
 function Get-GitInfo {
@@ -284,88 +266,109 @@ function Ensure-ConfiguredModel {
 function Test-ProjectImports {
     $code = Invoke-ProjectPython -Arguments @(
         "-c",
-        "import causal_motor, codec_protocol, la_poste, llm_work, project_runtime, project_schema, chat_cli, chat_ui; print('Imports Projet C : OK')"
+        "import causal_motor, codec_protocol, la_poste, llm_work, project_runtime, project_runtime.entity_service, project_schema, chat_cli, chat_ui; print('Imports Projet C : OK')"
     )
     return ($code -eq 0)
 }
 
-function Get-WorkerPidFile {
-    if ($script:WorkerPidFile) {
-        return $script:WorkerPidFile
-    }
-    $sha = [Security.Cryptography.SHA256]::Create()
+function Get-ExistingPythonService {
+    param([Parameter(Mandatory=$true)][string]$Pattern)
     try {
-        $bytes = [Text.Encoding]::UTF8.GetBytes($Root.ToLowerInvariant())
-        $hash = ([BitConverter]::ToString($sha.ComputeHash($bytes))).Replace("-", "").Substring(0, 12)
-    } finally {
-        $sha.Dispose()
-    }
-    $script:WorkerPidFile = Join-Path $env:TEMP ("project-c-llm-" + $hash + ".pid")
-    return $script:WorkerPidFile
-}
-
-function Get-ExistingWorkerProcess {
-    $pidFile = Get-WorkerPidFile
-    if (-not (Test-Path -LiteralPath $pidFile)) {
-        return $null
-    }
-    try {
-        $workerPid = [int](Get-Content -LiteralPath $pidFile -Raw).Trim()
-        $process = Get-Process -Id $workerPid -ErrorAction Stop
-        try {
-            $cim = Get-CimInstance Win32_Process -Filter "ProcessId=$workerPid" -ErrorAction Stop
-            if ($cim.CommandLine -and $cim.CommandLine -notmatch "llm_work") {
-                Remove-Item -LiteralPath $pidFile -Force -ErrorAction SilentlyContinue
-                return $null
+        foreach ($item in @(Get-CimInstance Win32_Process -ErrorAction Stop)) {
+            if (-not $item.CommandLine) {
+                continue
             }
-        } catch {}
-        return $process
-    } catch {
-        Remove-Item -LiteralPath $pidFile -Force -ErrorAction SilentlyContinue
-        return $null
-    }
+            if ($item.CommandLine -notmatch [regex]::Escape($Pattern)) {
+                continue
+            }
+            try {
+                return Get-Process -Id ([int]$item.ProcessId) -ErrorAction Stop
+            } catch {}
+        }
+    } catch {}
+    return $null
 }
 
-function Start-LlmWorker {
-    $existing = Get-ExistingWorkerProcess
+function Start-ManagedPythonService {
+    param(
+        [Parameter(Mandatory=$true)][string]$Name,
+        [Parameter(Mandatory=$true)][string]$Pattern,
+        [Parameter(Mandatory=$true)][string[]]$Arguments,
+        [ValidateSet("Normal", "Minimized", "Hidden")][string]$WindowStyle = "Minimized",
+        [int]$StartupDelayMs = 700
+    )
+
+    $existing = Get-ExistingPythonService -Pattern $Pattern
     if ($existing) {
-        Write-Host "[Projet C] Worker LLM déjà actif (PID $($existing.Id))." -ForegroundColor DarkGray
-        return [pscustomobject]@{ Process = $existing; StartedHere = $false }
+        Write-Host "[Projet C] $Name déjà actif (PID $($existing.Id))." -ForegroundColor DarkGray
+        return [pscustomobject]@{ Process = $existing; StartedHere = $false; Name = $Name }
     }
 
     if (-not (Resolve-Python)) {
         return $null
     }
 
-    Write-Host "[Projet C] Démarrage du worker LLM..." -ForegroundColor Cyan
-    $process = Start-Process -FilePath $script:PythonExe `
-        -ArgumentList @("-m", "llm_work", "--config", "config\llm_work.json", "run") `
-        -WorkingDirectory $Root -WindowStyle Normal -PassThru
-
-    Start-Sleep -Milliseconds 900
-    if ($process.HasExited) {
-        Write-Host "[ERREUR] Le worker LLM s'est arrêté immédiatement (code $($process.ExitCode))." -ForegroundColor Red
+    Write-Host "[Projet C] Démarrage : $Name..." -ForegroundColor Cyan
+    try {
+        $process = Start-Process -FilePath $script:PythonExe `
+            -ArgumentList $Arguments `
+            -WorkingDirectory $Root `
+            -WindowStyle $WindowStyle `
+            -PassThru
+    } catch {
+        Write-Host "[ERREUR] Impossible de démarrer $Name : $($_.Exception.Message)" -ForegroundColor Red
         return $null
     }
 
-    Set-Content -LiteralPath (Get-WorkerPidFile) -Value ([string]$process.Id) -Encoding ASCII
-    Write-Host "[Projet C] Worker LLM actif (PID $($process.Id))." -ForegroundColor Green
-    return [pscustomobject]@{ Process = $process; StartedHere = $true }
+    Start-Sleep -Milliseconds $StartupDelayMs
+    if ($process.HasExited) {
+        Write-Host "[ERREUR] $Name s'est arrêté immédiatement (code $($process.ExitCode))." -ForegroundColor Red
+        return $null
+    }
+
+    Write-Host "[Projet C] $Name actif (PID $($process.Id))." -ForegroundColor Green
+    return [pscustomobject]@{ Process = $process; StartedHere = $true; Name = $Name }
 }
 
-function Stop-LlmWorker {
-    param([Parameter(Mandatory=$true)]$Worker)
-    if (-not $Worker.StartedHere) {
+function Stop-ManagedPythonService {
+    param($Service)
+    if (-not $Service -or -not $Service.StartedHere) {
         return
     }
     try {
-        $workerPidToStop = [int]$Worker.Process.Id
-        if (Get-Process -Id $workerPidToStop -ErrorAction SilentlyContinue) {
-            & taskkill.exe /PID $workerPidToStop /T /F *> $null
+        $pidToStop = [int]$Service.Process.Id
+        if (Get-Process -Id $pidToStop -ErrorAction SilentlyContinue) {
+            & taskkill.exe /PID $pidToStop /T /F *> $null
         }
     } catch {}
-    Remove-Item -LiteralPath (Get-WorkerPidFile) -Force -ErrorAction SilentlyContinue
-    Write-Host "[Projet C] Worker LLM arrêté." -ForegroundColor DarkGray
+    Write-Host "[Projet C] $($Service.Name) arrêté." -ForegroundColor DarkGray
+}
+
+function Start-LaPosteService {
+    return Start-ManagedPythonService `
+        -Name "La Poste événementielle" `
+        -Pattern "-m la_poste" `
+        -Arguments @("-m", "la_poste", "--config", "config\la_poste.json", "run") `
+        -WindowStyle "Minimized" `
+        -StartupDelayMs 500
+}
+
+function Start-EntityService {
+    return Start-ManagedPythonService `
+        -Name "Vie causale des entités" `
+        -Pattern "project_runtime.entity_service" `
+        -Arguments @("-m", "project_runtime.entity_service", "--project", "project.json") `
+        -WindowStyle "Minimized" `
+        -StartupDelayMs 800
+}
+
+function Start-LlmWorker {
+    return Start-ManagedPythonService `
+        -Name "Codec LLM" `
+        -Pattern "-m llm_work" `
+        -Arguments @("-m", "llm_work", "--config", "config\llm_work.json", "--la-poste-config", "config\la_poste.json", "run") `
+        -WindowStyle "Normal" `
+        -StartupDelayMs 900
 }
 
 function Show-GitStatus {
@@ -496,21 +499,37 @@ function Launch-ProjectC {
         return
     }
 
+    $poste = Start-LaPosteService
+    if (-not $poste) {
+        return
+    }
+
+    $entities = Start-EntityService
+    if (-not $entities) {
+        Stop-ManagedPythonService -Service $poste
+        return
+    }
+
     $worker = Start-LlmWorker
     if (-not $worker) {
+        Stop-ManagedPythonService -Service $entities
+        Stop-ManagedPythonService -Service $poste
         return
     }
 
     Write-Host ""
+    Write-Host "[Projet C] Architecture active : services événementiels + vies causales continues." -ForegroundColor Green
     Write-Host "[Projet C] Ouverture du chat dans le navigateur." -ForegroundColor Green
-    Write-Host "[Projet C] Le worker LLM tourne dans une autre fenêtre." -ForegroundColor DarkGray
-    Write-Host "[Projet C] Ctrl+C dans cette fenêtre pour arrêter Projet C." -ForegroundColor DarkGray
+    Write-Host "[Projet C] Le codec LLM tourne dans une autre fenêtre." -ForegroundColor DarkGray
+    Write-Host "[Projet C] Ctrl+C dans cette fenêtre pour arrêter les services lancés ici." -ForegroundColor DarkGray
     Write-Host ""
 
     try {
         Invoke-ProjectPython -Arguments @("-m", "chat_ui", "--config", "config\chat_ui.json") | Out-Null
     } finally {
-        Stop-LlmWorker -Worker $worker
+        Stop-ManagedPythonService -Service $worker
+        Stop-ManagedPythonService -Service $entities
+        Stop-ManagedPythonService -Service $poste
     }
 }
 
