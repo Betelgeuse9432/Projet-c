@@ -10,6 +10,11 @@ from .models import CandidateAction
 from .semantics import expression_projection
 from .content_competition import compete_content, raw_content_scores
 from .communicative_payload import build_communicative_payload, evaluation_target
+from .intent_hyperspace import (
+    initiative_intent_axes,
+    self_correction_intent_axes,
+    stimulus_intent_axes,
+)
 
 
 def _clamp(value: float) -> float:
@@ -80,12 +85,7 @@ def _previous_decision(recent_decisions: list[dict[str, Any]]) -> dict[str, Any]
 
 
 class IntentionEngine:
-    """Transforme une décision de l’entité en intention communicative, jamais en texte.
-
-    Cette couche n'effectue aucun routage question→réponse. Elle expose au codec la décision
-    choisie par l’entité, les domaines sémantiques saillants et les sources internes pertinentes.
-    Le codec reste uniquement chargé de la réalisation linguistique.
-    """
+    """Transforme une décision de l'entité en intention communicative, jamais en texte."""
 
     def __init__(self, capabilities: dict[str, Any], *, subject_id: str, display_name: str):
         def render(value: Any) -> Any:
@@ -194,9 +194,6 @@ class IntentionEngine:
         if action_result.get("requested"):
             basis["action_result"] = action_result
 
-        # Le stimulus n'est jamais une source factuelle. Il ne traverse la frontière vers
-        # le codec que pour des actes qui doivent citer/comprendre explicitement l'énoncé
-        # (clarification, correction, création, acquiescement).
         basis["current_stimulus"] = {
             "speech_acts": decoded.get("speech_acts", []),
             "questions": decoded.get("questions", []),
@@ -247,34 +244,25 @@ class IntentionEngine:
         creative = creative_request is not None
         performance_request = first_request(decoded, "simulate_style")
         kind = candidate.kind
-        content_strength = max(
-            [
-                source_scores["current_state"] if "current_state" in answer_basis else 0.0,
-                source_scores["capabilities"] if "capabilities" in answer_basis else 0.0,
-                source_scores["relationship"] if "relationship" in answer_basis else 0.0,
-                source_scores["goals"] if "active_goals" in answer_basis else 0.0,
-                source_scores["memory"] if "memory" in answer_basis else 0.0,
-                source_scores["recent_activity"] if "recent_activity" in answer_basis else 0.0,
-                source_scores["understanding"] if "understanding" in answer_basis else 0.0,
-                source_scores["recent_behavior"] if "recent_behavior" in answer_basis else 0.0,
-                source_scores["motivation"] if "previous_motivation" in answer_basis else 0.0,
-                source_scores["desire"] if "desire_state" in answer_basis else 0.0,
-                source_scores["output_origin"] if "output_origin" in answer_basis else 0.0,
-                source_scores["evaluation"] if "evaluation_state" in answer_basis else 0.0,
-                max(source_scores.get("identity", 0.0), source_scores.get("self_model", 0.0)) if "identity" in answer_basis or "self_model" in answer_basis else 0.0,
-                source_scores["external_knowledge"] if "external_knowledge" in answer_basis else 0.0,
-                1.0 if "action_result" in answer_basis or creative else 0.0,
-            ]
-        )
-        # Le contact social du stimulus colore l'expression, mais plus l’entité a un contenu
-        # substantiel à transmettre, moins ce signal doit devenir l'objectif principal
-        # de SA propre intention. Projection continue, pas classification discrète.
+        content_strength = max([
+            source_scores["current_state"] if "current_state" in answer_basis else 0.0,
+            source_scores["capabilities"] if "capabilities" in answer_basis else 0.0,
+            source_scores["relationship"] if "relationship" in answer_basis else 0.0,
+            source_scores["goals"] if "active_goals" in answer_basis else 0.0,
+            source_scores["memory"] if "memory" in answer_basis else 0.0,
+            source_scores["recent_activity"] if "recent_activity" in answer_basis else 0.0,
+            source_scores["understanding"] if "understanding" in answer_basis else 0.0,
+            source_scores["recent_behavior"] if "recent_behavior" in answer_basis else 0.0,
+            source_scores["motivation"] if "previous_motivation" in answer_basis else 0.0,
+            source_scores["desire"] if "desire_state" in answer_basis else 0.0,
+            source_scores["output_origin"] if "output_origin" in answer_basis else 0.0,
+            source_scores["evaluation"] if "evaluation_state" in answer_basis else 0.0,
+            max(source_scores.get("identity", 0.0), source_scores.get("self_model", 0.0)) if "identity" in answer_basis or "self_model" in answer_basis else 0.0,
+            source_scores["external_knowledge"] if "external_knowledge" in answer_basis else 0.0,
+            1.0 if "action_result" in answer_basis or creative else 0.0,
+        ])
         output_social_contact = axis(decoded, "intent.social_contact") * (1.0 - 0.75 * _clamp(content_strength))
 
-        # L'intention de sortie n'encode pas seulement la forme de l'acte (répondre,
-        # clarifier, etc.) : elle encode aussi, numériquement, le contenu que l’entité a choisi
-        # de mettre au centre de sa prise de parole. Cela empêche un fort signal social
-        # secondaire de transformer par exemple une réponse sur l'état en simple salutation.
         intent_vector = {
             "communicate": candidate.utility if kind in {"communicate", "clarify", "acknowledge"} else 0.0,
             "silence": 0.0,
@@ -294,7 +282,6 @@ class IntentionEngine:
             "disclose_relationship": 1.0 if "relationship" in answer_basis else 0.0,
             "disclose_self_model": 1.0 if "self_model" in answer_basis else 0.0,
             "report_action": 1.0 if "action_result" in answer_basis else 0.0,
-
             "content_internal_state": source_scores["current_state"] if "current_state" in answer_basis else 0.0,
             "content_capabilities": source_scores["capabilities"] if "capabilities" in answer_basis else 0.0,
             "content_relationship": source_scores["relationship"] if "relationship" in answer_basis else 0.0,
@@ -317,57 +304,21 @@ class IntentionEngine:
             may_ask = False
         required = ["express_the_selected_internal_intention_about_the_current_stimulus"]
         if kind == "clarify":
-            required.append(
-                "ask_only_for_the_missing_or_ambiguous_information"
-            )
-
+            required.append("ask_only_for_the_missing_or_ambiguous_information")
         elif kind == "acknowledge":
-            greeting_strength = axis(
-                decoded,
-                "act.greeting",
-            )
-
-            reaction_strength = max(
-                axis(decoded, "act.social_reaction"),
-                axis(decoded, "dialogue.reaction"),
-            )
-
-            thanks_strength = axis(
-                decoded,
-                "act.thanks",
-            )
-
-            if greeting_strength >= max(
-                reaction_strength,
-                thanks_strength,
-                0.35,
-            ):
-                required.append(
-                    "respond_to_the_greeting_with_a_short_natural_greeting"
-                )
-
-            elif thanks_strength >= max(
-                reaction_strength,
-                0.35,
-            ):
-                required.append(
-                    "respond_to_the_thanks_naturally_without_adding_unrelated_information"
-                )
-
+            greeting_strength = axis(decoded, "act.greeting")
+            reaction_strength = max(axis(decoded, "act.social_reaction"), axis(decoded, "dialogue.reaction"))
+            thanks_strength = axis(decoded, "act.thanks")
+            if greeting_strength >= max(reaction_strength, thanks_strength, 0.35):
+                required.append("respond_to_the_greeting_with_a_short_natural_greeting")
+            elif thanks_strength >= max(reaction_strength, 0.35):
+                required.append("respond_to_the_thanks_naturally_without_adding_unrelated_information")
             elif reaction_strength >= 0.35:
-                required.append(
-                    "respond_naturally_to_the_social_reaction_without_turning_it_into_an_information_report"
-                )
-
+                required.append("respond_naturally_to_the_social_reaction_without_turning_it_into_an_information_report")
             else:
-                required.append(
-                    "acknowledge_the_current_stimulus_without_forcing_a_new_topic"
-                )
-
+                required.append("acknowledge_the_current_stimulus_without_forcing_a_new_topic")
         else:
-            required.append(
-                "address_the_current_stimulus_using_only_authorized_internal_sources"
-            )
+            required.append("address_the_current_stimulus_using_only_authorized_internal_sources")
 
         if creative:
             required.append("produce_the_requested_creative_material")
@@ -391,6 +342,20 @@ class IntentionEngine:
         if communicative_payload["relation_to_previous_turn"] == "expand_previous_answer":
             required.append("add_new_information_instead_of_repeating_the_previous_answer")
 
+        has_reliable_basis = bool(relevant_memories) or axis(decoded, "intent.knowledge_relevance") < 0.35
+        fine_axes = stimulus_intent_axes(
+            candidate=candidate,
+            decoded=decoded,
+            projection=projection,
+            relationship_record=relationship_record,
+            source_scores=source_scores,
+            actor_id=actor_id,
+            subject_id=self.subject_id,
+            display_name=self.display_name,
+            has_reliable_basis=has_reliable_basis,
+        )
+        parametric_source = {**intent_vector, **fine_axes}
+
         return {
             "authority": f"{self.subject_id}_core",
             "kind": "communicate",
@@ -401,7 +366,7 @@ class IntentionEngine:
                 "reason": candidate.reason,
             },
             "intent_vector": {key: round(_clamp(value), 6) for key, value in intent_vector.items()},
-            "parametric_intent": build_output_intent_vector(intent_vector),
+            "parametric_intent": build_output_intent_vector(parametric_source),
             "recipient": actor_id,
             "semantic_focus": focus,
             "communicative_payload": communicative_payload,
@@ -485,6 +450,13 @@ class IntentionEngine:
         channel_context: dict[str, Any],
         correction_depth: int,
     ) -> dict[str, Any]:
+        legacy = {
+            "communicate": candidate.utility, "acknowledge": 0.25, "explain": 0.72,
+            "correct": 1.0, "social_contact": 0.25, "initiative": 1.0, "self_correction": 1.0,
+        }
+        fine_axes = self_correction_intent_axes(
+            candidate=candidate, alignment=alignment, projection=projection
+        )
         return {
             "authority": f"{self.subject_id}_core",
             "kind": "communicate",
@@ -495,47 +467,25 @@ class IntentionEngine:
                 "reason": candidate.reason,
             },
             "intent_vector": {
-                "communicate": round(candidate.utility, 6),
-                "silence": 0.0,
-                "clarify": 0.0,
-                "acknowledge": 0.25,
-                "answer": 0.0,
-                "explain": 0.72,
-                "confirm": 0.0,
-                "ask": 0.0,
-                "correct": 1.0,
-                "social_contact": 0.25,
-                "creative": 0.0,
-                "initiative": 1.0,
-                "self_correction": 1.0,
-                "reflect": 0.0,
-                "disclose_state": 0.0,
-                "disclose_relationship": 0.0,
-                "disclose_self_model": 0.0,
-                "report_action": 0.0,
+                "communicate": round(candidate.utility, 6), "silence": 0.0,
+                "clarify": 0.0, "acknowledge": 0.25, "answer": 0.0,
+                "explain": 0.72, "confirm": 0.0, "ask": 0.0, "correct": 1.0,
+                "social_contact": 0.25, "creative": 0.0, "initiative": 1.0,
+                "self_correction": 1.0, "reflect": 0.0, "disclose_state": 0.0,
+                "disclose_relationship": 0.0, "disclose_self_model": 0.0, "report_action": 0.0,
             },
-            "parametric_intent": build_output_intent_vector({
-                "communicate": candidate.utility, "acknowledge": 0.25, "explain": 0.72,
-                "correct": 1.0, "social_contact": 0.25, "initiative": 1.0, "self_correction": 1.0,
-            }),
+            "parametric_intent": build_output_intent_vector({**legacy, **fine_axes}),
             "recipient": actor_id,
             "semantic_focus": ["self_expression", "previous_utterance"],
             "communicative_payload": {
-                "version": "1.0",
-                "speech_act": "self_correct",
-                "topic": "previous_utterance",
-                "selected_sources": ["self_perception"],
-                "propositions": [],
-                "evaluation": None,
-                "relation_to_previous_turn": "repair_previous_answer",
-                "required_novelty": 0.82,
-                "previous_output_text": spoken_text[:1200],
-                "forbidden_proposition_ids": [],
+                "version": "1.0", "speech_act": "self_correct", "topic": "previous_utterance",
+                "selected_sources": ["self_perception"], "propositions": [], "evaluation": None,
+                "relation_to_previous_turn": "repair_previous_answer", "required_novelty": 0.82,
+                "previous_output_text": spoken_text[:1200], "forbidden_proposition_ids": [],
                 "fallback_text": "Attends, ma formulation précédente ne correspondait pas assez bien à mon intention. Je la corrige.",
             },
             "speech_plan": {
-                "act": "self_correct",
-                "target": actor_id,
+                "act": "self_correct", "target": actor_id,
                 "response_relation": "spontaneous_self_correction",
                 "semantic_focus": ["self_expression", "previous_utterance"],
                 "required_meanings": [
@@ -543,16 +493,12 @@ class IntentionEngine:
                     "do_not_pretend_the_previous_wording_was_the_original_intention",
                 ],
                 "answer_scope": {
-                    "authoritative_sources": ["grounding.answer_basis"],
-                    "context_only_sources": [],
-                    "must_answer_current_message": False,
-                    "must_not_reuse_previous_answer_as_current_answer": True,
+                    "authoritative_sources": ["grounding.answer_basis"], "context_only_sources": [],
+                    "must_answer_current_message": False, "must_not_reuse_previous_answer_as_current_answer": True,
                 },
                 "conversation_moves": {
-                    "may_ask_question": False,
-                    "may_offer_help": False,
-                    "may_disclose_internal_state": False,
-                    "may_reference_architecture": False,
+                    "may_ask_question": False, "may_offer_help": False,
+                    "may_disclose_internal_state": False, "may_reference_architecture": False,
                 },
                 "surface_realization": {
                     "lexical_freedom": "high", "paraphrase": "allowed",
@@ -575,10 +521,8 @@ class IntentionEngine:
             "style": expression_projection(projection),
             "transport_context": dict(channel_context),
             "expression_provenance": {
-                "decision_source": "n_core",
-                "semantic_basis_source": "self_perception",
-                "creative_material_source": "none",
-                "exact_wording_source": "language_codec",
+                "decision_source": "n_core", "semantic_basis_source": "self_perception",
+                "creative_material_source": "none", "exact_wording_source": "language_codec",
             },
             "delivery": {"expect_reply": False, "expectation_importance": 0.0},
             "validation": {"diagnostic_only": False, "self_correction_depth": correction_depth + 1,
@@ -593,6 +537,13 @@ class IntentionEngine:
         projection: dict[str, Any],
         channel_context: dict[str, Any],
     ) -> dict[str, Any]:
+        legacy = {
+            "communicate": candidate.utility, "ask": 0.45,
+            "social_contact": 0.85, "initiative": 1.0,
+        }
+        fine_axes = initiative_intent_axes(
+            candidate=candidate, projection=projection, relationship_record=None
+        )
         return {
             "authority": f"{self.subject_id}_core",
             "kind": "communicate",
@@ -602,36 +553,25 @@ class IntentionEngine:
             },
             "intent_vector": {
                 "communicate": round(candidate.utility, 6), "silence": 0.0,
-                "clarify": 0.0, "acknowledge": 0.0,
-                "answer": 0.0, "explain": 0.0, "confirm": 0.0, "ask": 0.45,
-                "correct": 0.0, "social_contact": 0.85, "creative": 0.0,
-                "initiative": 1.0, "self_correction": 0.0, "reflect": 0.0,
+                "clarify": 0.0, "acknowledge": 0.0, "answer": 0.0, "explain": 0.0,
+                "confirm": 0.0, "ask": 0.45, "correct": 0.0, "social_contact": 0.85,
+                "creative": 0.0, "initiative": 1.0, "self_correction": 0.0, "reflect": 0.0,
                 "disclose_state": 0.0, "disclose_relationship": 0.0,
                 "disclose_self_model": 0.0, "report_action": 0.0,
             },
-            "parametric_intent": build_output_intent_vector({
-                "communicate": candidate.utility, "ask": 0.45, "social_contact": 0.85, "initiative": 1.0,
-            }),
+            "parametric_intent": build_output_intent_vector({**legacy, **fine_axes}),
             "recipient": actor_id,
             "semantic_focus": ["social_contact"],
             "communicative_payload": {
-                "version": "1.0",
-                "speech_act": "initiate_contact",
-                "topic": "social_contact",
-                "selected_sources": ["initiative"],
-                "propositions": [],
-                "evaluation": None,
-                "relation_to_previous_turn": "autonomous_initiative",
-                "required_novelty": 0.3,
-                "previous_output_text": "",
-                "forbidden_proposition_ids": [],
+                "version": "1.0", "speech_act": "initiate_contact", "topic": "social_contact",
+                "selected_sources": ["initiative"], "propositions": [], "evaluation": None,
+                "relation_to_previous_turn": "autonomous_initiative", "required_novelty": 0.3,
+                "previous_output_text": "", "forbidden_proposition_ids": [],
                 "fallback_text": f"Bonjour {actor_id}, j'avais envie de reprendre contact.",
             },
             "speech_plan": {
-                "act": "initiate_contact",
-                "target": actor_id,
-                "response_relation": "autonomous_initiative",
-                "semantic_focus": ["social_contact"],
+                "act": "initiate_contact", "target": actor_id,
+                "response_relation": "autonomous_initiative", "semantic_focus": ["social_contact"],
                 "required_meanings": ["initiate_contact_because_the_internal_decision_to_speak_was_selected"],
                 "answer_scope": {"authoritative_sources": ["grounding.answer_basis"], "context_only_sources": []},
                 "conversation_moves": {
