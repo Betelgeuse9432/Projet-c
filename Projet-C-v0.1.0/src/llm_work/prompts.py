@@ -5,9 +5,11 @@ from typing import Any
 
 from codec_protocol.compact import compact_for_encode
 
+from .language_bridge import language_brief_from_causal_frame
 from .prompt_parts.system import SYSTEM_PROMPT
 from .prompt_parts.decode import DECODE_PROMPT
 from .prompt_parts.encode import ENCODE_PROMPT
+from .prompt_parts.encode_causal import ENCODE_CAUSAL_PROMPT
 from .prompt_parts.corrections import correction_prompt
 
 
@@ -53,35 +55,46 @@ def build_prompt(
         entity_name,
     )
 
+    causal_frame = (
+        request.get("causal_frame")
+        if isinstance(request.get("causal_frame"), dict)
+        else None
+    )
+    if task == "encode_message" and causal_frame is not None:
+        instruction = ENCODE_CAUSAL_PROMPT
+
     instruction = (
         instruction
         .replace("__ENTITY_NAME__", entity_name)
         .replace("__RECIPIENT_ID__", recipient_id)
     )
 
-    if task == "encode_message":
+    if task == "encode_message" and causal_frame is not None:
+        payload = {
+            "task": task,
+            "language_brief": language_brief_from_causal_frame(causal_frame),
+            "recipient": recipient_id,
+            "entity": entity_name,
+        }
+    elif task == "encode_message":
+        # Compatibilité historique : les anciens tests et outils synchrones peuvent encore
+        # fournir la décision interne complète. Le chemin événementiel actif utilise causal_frame.
         decision = (
             request.get("decision")
             if isinstance(request.get("decision"), dict)
             else {}
         )
-
         intent = (
             decision.get("communicative_intent")
-            if isinstance(
-                decision.get("communicative_intent"),
-                dict,
-            )
+            if isinstance(decision.get("communicative_intent"), dict)
             else {}
         )
-
         payload = {
             "task": task,
             "intention": compact_for_encode(intent),
             "recipient": recipient_id,
             "entity": entity_name,
         }
-
     else:
         payload = {
             "task": task,
