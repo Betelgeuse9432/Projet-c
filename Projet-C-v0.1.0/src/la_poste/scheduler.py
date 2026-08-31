@@ -32,24 +32,51 @@ class MessageScheduler:
             raise ValueError(f"Destinataire déjà enregistré : {recipient_id}")
         self._handlers[recipient_id] = handler
 
+    def dispatch_to(
+        self,
+        envelope: MessageEnvelope,
+        recipient_id: str,
+        at: datetime,
+    ) -> dict[str, Any] | None:
+        """Livre à un seul destinataire.
+
+        Cette primitive permet à chaque boucle d'entité de posséder son propre ordre causal,
+        notamment dans un canal communautaire partagé par plusieurs entités.
+        """
+        recipient_id = str(recipient_id).strip()
+        if recipient_id not in envelope.recipient_ids:
+            return None
+        if recipient_id not in self.router.pending_recipients(envelope.message_id):
+            return None
+        handler = self._handlers.get(recipient_id)
+        if handler is None:
+            return None
+        if not self.router.verify_delivery(envelope, recipient_id):
+            raise PermissionError(f"Routage refusé vers {recipient_id}.")
+        try:
+            result = handler(envelope, at)
+            self.router.mark_delivery(
+                envelope.message_id,
+                recipient_id,
+                status="delivered",
+                at=at,
+                result=result,
+            )
+            return {"recipient_id": recipient_id, "status": "delivered", **result}
+        except Exception as error:
+            self.router.mark_delivery(
+                envelope.message_id,
+                recipient_id,
+                status="failed",
+                at=at,
+                error=str(error),
+            )
+            return {"recipient_id": recipient_id, "status": "failed", "error": str(error)}
+
     def dispatch(self, envelope: MessageEnvelope, at: datetime) -> list[dict[str, Any]]:
         deliveries: list[dict[str, Any]] = []
-        pending = set(self.router.pending_recipients(envelope.message_id))
         for recipient_id in envelope.recipient_ids:
-            handler = self._handlers.get(recipient_id)
-            if handler is None or recipient_id not in pending:
-                continue
-            if not self.router.verify_delivery(envelope, recipient_id):
-                raise PermissionError(f"Routage refusé vers {recipient_id}.")
-            try:
-                result = handler(envelope, at)
-                self.router.mark_delivery(
-                    envelope.message_id, recipient_id, status="delivered", at=at, result=result
-                )
-                deliveries.append({"recipient_id": recipient_id, "status": "delivered", **result})
-            except Exception as error:
-                self.router.mark_delivery(
-                    envelope.message_id, recipient_id, status="failed", at=at, error=str(error)
-                )
-                deliveries.append({"recipient_id": recipient_id, "status": "failed", "error": str(error)})
+            result = self.dispatch_to(envelope, recipient_id, at)
+            if result is not None:
+                deliveries.append(result)
         return deliveries
