@@ -5,7 +5,6 @@ from typing import Any
 
 from codec_protocol.compact import compact_for_encode
 
-from .language_bridge import language_brief_from_causal_frame
 from .prompt_parts.system import SYSTEM_PROMPT
 from .prompt_parts.decode import DECODE_PROMPT
 from .prompt_parts.encode import ENCODE_PROMPT
@@ -70,9 +69,11 @@ def build_prompt(
     )
 
     if task == "encode_message" and causal_frame is not None:
+        # Le frame a déjà été compacté à la frontière causal_motor -> La Poste.
+        # llm_work ne produit pas un second sens intermédiaire : il documente ce frame au LLM.
         payload = {
             "task": task,
-            "language_brief": language_brief_from_causal_frame(causal_frame),
+            "causal_frame": causal_frame,
             "recipient": recipient_id,
             "entity": entity_name,
         }
