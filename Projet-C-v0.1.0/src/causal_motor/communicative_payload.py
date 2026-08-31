@@ -204,6 +204,55 @@ def _evaluation_propositions(state: dict[str, Any], target: str, actor_id: str, 
     ]
 
 
+def _desire_propositions(
+    desire_state: dict[str, Any], decoded: dict[str, Any], actor_id: str
+) -> list[dict[str, Any]]:
+    """Répond à une question de volonté avec la disposition courante, pas avec un inventaire de buts."""
+    questions = [
+        item for item in decoded.get("questions", [])
+        if isinstance(item, dict) and str(item.get("domain", "")) == "desire"
+    ]
+    semantic = _normalized(" ".join(
+        str(item.get(key, ""))
+        for item in questions
+        for key in ("type", "aspect", "answer_form", "target")
+    ))
+    together = any(token in semantic for token in (
+        "willingness", "together", "ensemble", "avec", "joint", "partager", "faire"
+    ))
+    tendencies = desire_state.get("behavioral_tendencies", {}) if isinstance(desire_state, dict) else {}
+    openness = str(tendencies.get("openness_to_contact", "moderate")).strip().casefold()
+    playfulness = str(tendencies.get("playfulness", "moderate")).strip().casefold()
+    ambiguity = max(axis(decoded, "meta.ambiguity_load"), axis(decoded, "meta.reference_ambiguity"))
+
+    if together:
+        if openness in {"high", "very_high"} and playfulness in {"moderate", "high", "very_high"}:
+            content = (
+                "Je suis plutôt ouverte à l'idée de faire quelque chose avec toi, "
+                "mais comme la bêtise n'est pas précisée, ça dépend de ce que tu proposes."
+            )
+            return [_proposition("desire", content, 0.90, anchors=["ouverte", "dépend", "proposes"])]
+        if openness == "low":
+            content = (
+                "Je suis plutôt réticente à l'idée pour l'instant, et la nature de la bêtise "
+                "n'est pas assez précisée pour que je dise oui."
+            )
+            return [_proposition("desire", content, 0.88, anchors=["réticente", "précisée"])]
+        content = "Je n'ai pas de oui ou non arrêté : ça dépend de la bêtise que tu proposes."
+        return [_proposition("desire", content, 0.92, anchors=["dépend", "bêtise", "proposes"])]
+
+    goals = desire_state.get("active_goals", []) if isinstance(desire_state, dict) else []
+    title = next(
+        (str(item.get("title")) for item in goals if isinstance(item, dict) and item.get("title")),
+        "aucun objectif particulièrement dominant",
+    )
+    content = (
+        "Ma disposition actuelle dépend de mes objectifs et de mon état ; "
+        f"l'objectif qui pèse le plus en ce moment est « {title} »."
+    )
+    return [_proposition("desire", content, 0.86, anchors=["disposition", "objectif", *_anchors(title)[:2]])]
+
+
 def _recent_behavior_propositions(recent_decisions: list[dict[str, Any]], basis: dict[str, Any], actor_id: str) -> list[dict[str, Any]]:
     texts = [str(item.get("spoken_text") or item.get("text") or "").strip() for item in recent_decisions]
     texts = [text for text in texts if text]
@@ -318,9 +367,7 @@ def _source_propositions(
         if reason:
             return [_proposition("motivation", f"La raison enregistrée de ma décision précédente était : {reason}", 0.96)]
     if source == "desire":
-        goals = (basis.get("desire_state") or {}).get("active_goals", [])
-        title = next((str(item.get("title")) for item in goals if isinstance(item, dict) and item.get("title")), "aucun objectif pertinent")
-        return [_proposition("desire", f"Mes désirs fonctionnels dépendent de mes objectifs actifs ; ici, l'objectif le plus prioritaire est « {title} ».", 0.90, anchors=["désirs", "objectifs", *_anchors(title)[:3]])]
+        return _desire_propositions(basis.get("desire_state", {}), decoded, actor_id)
     if source == "output_origin":
         return [
             _proposition("output_origin", "Mon noyau a choisi l'intention de parler ; le moteur de langage n'a produit que la formulation exacte.", 0.99, anchors=["noyau", "intention", "moteur de langage", "formulation"])
@@ -337,6 +384,27 @@ def _source_propositions(
                 return [_proposition("action_result", f"Je ne peux pas exécuter cette action actuellement : {reason}", 0.99, anchors=["ne peux pas", "action", *_anchors(reason)[:3]])]
             return [_proposition("action_result", "L'action demandée a été exécutée par le bus d'actions du noyau.", 0.99, anchors=["action", "exécutée", "noyau"])]
     return []
+
+
+def _social_fallback(decoded: dict[str, Any], actor_id: str) -> str:
+    greeting = axis(decoded, "act.greeting")
+    thanks = axis(decoded, "act.thanks")
+    reaction = max(axis(decoded, "act.social_reaction"), axis(decoded, "dialogue.reaction"))
+    statement = axis(decoded, "act.statement")
+    valence = axis(decoded, "pragmatic.expressed_valence")
+    humor = max(axis(decoded, "pragmatic.humor"), axis(decoded, "pragmatic.teasing"))
+
+    if greeting >= max(thanks, reaction, statement, 0.35):
+        return f"Bonjour {actor_id}."
+    if thanks >= max(greeting, reaction, 0.35):
+        return "Avec plaisir."
+    if reaction >= 0.35:
+        return "Haha." if humor >= 0.45 else "Je vois."
+    if statement >= 0.35 and valence >= 0.20:
+        return "C'est une bonne nouvelle."
+    if statement >= 0.35 and valence <= -0.20:
+        return "Je vois."
+    return "D'accord."
 
 
 def choose_speech_act(decoded: dict[str, Any], intent_vector: dict[str, float], action_kind: str, basis: dict[str, Any], performance: bool) -> str:
@@ -460,13 +528,14 @@ def build_communicative_payload(
     previous_text = str(previous.get("spoken_text") or previous.get("text") or "") if is_followup or correction else ""
     fallback = " ".join(str(item.get("content", "")).strip() for item in propositions if item.get("content")).strip()
     if not fallback:
-        fallback = {
-            "clarify": "Je n'ai pas assez d'éléments pour comprendre précisément. Peux-tu préciser ?",
-            "acknowledge": "D'accord.",
-            "social_contact": f"Bonjour {actor_id}.",
-            "perform_creative_request": "Je vais réaliser la demande créative dans la formulation.",
-            "perform_style": "Je peux jouer ce registre dans ma formulation sans prétendre qu'il s'agit de mon état réel.",
-        }.get(speech_act, "Je n'ai pas de contenu suffisamment fondé à ajouter.")
+        if speech_act in {"acknowledge", "social_contact"}:
+            fallback = _social_fallback(decoded, actor_id)
+        else:
+            fallback = {
+                "clarify": "Je n'ai pas assez d'éléments pour comprendre précisément. Peux-tu préciser ?",
+                "perform_creative_request": "Je vais réaliser la demande créative dans la formulation.",
+                "perform_style": "Je peux jouer ce registre dans ma formulation sans prétendre qu'il s'agit de mon état réel.",
+            }.get(speech_act, "Je n'ai pas de contenu suffisamment fondé à ajouter.")
 
     required_novelty = 0.78 if is_followup and bool(propositions) else 0.30
     return {
