@@ -63,8 +63,8 @@ def test_content_processor_gets_toc_toc_without_becoming_logical_recipient():
                 at=NOW,
             )
 
-            processor_event = processor.receive(timeout=1.0)
-            recipient_event = recipient.receive(timeout=1.0)
+            processor_event = processor.receive()
+            recipient_event = recipient.receive()
             assert processor_event.payload["message_id"] == envelope.message_id
             assert recipient_event.payload["message_id"] == envelope.message_id
             assert processor_event.payload["content_type"] == "human_language"
