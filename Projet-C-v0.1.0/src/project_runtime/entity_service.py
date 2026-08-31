@@ -223,11 +223,8 @@ class EntityLifeLoop:
                 self._pop_deferred()
                 continue
 
-            deliveries = self.runtime.scheduler.dispatch(envelope, now)
-            delivered = any(
-                item.get("recipient_id") == self.entity_id and item.get("status") == "delivered"
-                for item in deliveries
-            )
+            delivery = self.runtime.scheduler.dispatch_to(envelope, self.entity_id, now)
+            delivered = bool(delivery and delivery.get("status") == "delivered")
             if delivered:
                 self._pop_deferred()
                 self._flush_outputs(now)
