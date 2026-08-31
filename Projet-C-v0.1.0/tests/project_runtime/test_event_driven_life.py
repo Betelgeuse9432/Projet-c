@@ -14,12 +14,15 @@ from la_poste import (
     PosteEventSubscription,
 )
 from llm_work.config import EngineConfig
+from llm_work.poste_processor import PosteCodecProcessor
 from llm_work.service import EventDrivenLLMService
-from llm_work.worker import SharedLLMWorker
 from project_runtime import build_runtime
 from project_runtime.entity_service import EntityHost
 from tests.llm_work.test_llm_engine import FakeLanguageClient
 from tests.project_runtime.test_architecture import make_project
+
+
+PROCESSORS = {"human_language": ["llm_work"]}
 
 
 def _write_event_endpoint(root: Path, host: str, port: int) -> None:
@@ -27,10 +30,11 @@ def _write_event_endpoint(root: Path, host: str, port: int) -> None:
     raw = json.loads(path.read_text(encoding="utf-8"))
     raw["event_host"] = host
     raw["event_port"] = port
+    raw["content_processors"] = PROCESSORS
     path.write_text(json.dumps(raw, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
-def _wait_until(predicate, timeout: float = 2.0) -> bool:
+def _wait_until(predicate, timeout: float = 3.0) -> bool:
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         if predicate():
@@ -53,14 +57,13 @@ def _wait_for_gateway_message(gateway: ChatGateway, subscriber, timeout: float =
     return None
 
 
-def test_message_notification_enters_nora_life_without_manual_runtime_pump():
+def test_raw_human_message_is_not_consumed_by_nora_before_llm_translation():
     with TemporaryDirectory() as td:
         root = Path(td)
         project = make_project(root, with_iris=False)
         now = datetime.now(timezone.utc)
 
         initialized = build_runtime(project, initialize=True, now=now)
-
         broker = PosteEventBroker("127.0.0.1", 0)
         broker.start()
         event_host, event_port = broker.address
@@ -72,6 +75,7 @@ def test_message_notification_enters_nora_life_without_manual_runtime_pump():
             router = EventMessageRouter(
                 initialized.router.path,
                 PosteEventPublisher(event_host, event_port),
+                processor_routes=PROCESSORS,
             )
             envelope = router.publish(
                 sender_id="horizon",
@@ -80,16 +84,13 @@ def test_message_notification_enters_nora_life_without_manual_runtime_pump():
                 at=now,
             )
 
+            # Nora reçoit bien le toc toc réseau mais le texte brut n'est pas une cause comprise.
+            # Sans llm_work, aucun job cognitif ne doit apparaître et le message reste à livrer.
+            time.sleep(0.10)
             nora = host.runtime.entities["nora"]
-            assert _wait_until(
-                lambda: bool(list(nora.codec_bridge.outgoing.glob("job_*.json")))
-                or host.loops["nora"].last_error is not None
-            )
+            assert nora.engine.storage.jobs() == []
+            assert "nora" in router.pending_recipients(envelope.message_id)
             assert host.loops["nora"].last_error is None
-            jobs = nora.engine.storage.jobs(("exported",))
-            assert jobs
-            assert jobs[0].request["task"] == "decode_message"
-            assert "nora" not in router.pending_recipients(envelope.message_id)
         finally:
             host.stop()
             broker.shutdown()
@@ -137,8 +138,8 @@ def test_event_driven_entity_route_does_not_directly_execute_other_entities():
             broker.shutdown()
 
 
-def test_full_chat_nora_llm_chat_path_runs_only_from_events():
-    """Trajet complet : chat -> La Poste -> Nora -> LLM -> Nora -> La Poste -> chat."""
+def test_full_chat_llm_nora_llm_chat_path_uses_la_poste_payloads_only():
+    """chat -> Poste -> LLM decode -> Poste -> Nora -> Poste -> LLM encode -> Poste -> chat."""
     with TemporaryDirectory() as td:
         root = Path(td)
         project = make_project(root, with_iris=False)
@@ -157,14 +158,25 @@ def test_full_chat_nora_llm_chat_path_runs_only_from_events():
         llm_config_path = root / "config/llm_work.json"
         llm_config = EngineConfig.load(llm_config_path)
         fake_llm = FakeLanguageClient()
-        llm_worker = SharedLLMWorker(llm_config, llm_config_path, fake_llm)
+        processor = PosteCodecProcessor(llm_config, fake_llm)
+        llm_router = EventMessageRouter(
+            initialized.router.path,
+            publisher,
+            processor_routes=PROCESSORS,
+        )
         llm_service = EventDrivenLLMService(
-            llm_worker,
+            None,
             publisher,
             PosteEventSubscription(event_host, event_port, "llm_work"),
+            router=llm_router,
+            processor=processor,
         )
 
-        chat_router = EventMessageRouter(initialized.router.path, publisher)
+        chat_router = EventMessageRouter(
+            initialized.router.path,
+            publisher,
+            processor_routes=PROCESSORS,
+        )
         gateway = ChatGateway(
             chat_router,
             principal_id="horizon",
@@ -185,8 +197,7 @@ def test_full_chat_nora_llm_chat_path_runs_only_from_events():
             assert received["channel_id"] == "private:horizon:nora"
             assert "pont linguistique" in received["content"]
 
-            # Après avoir parlé, Nora redécode volontairement sa propre formulation afin de
-            # comparer l'expression produite à son intention et décider d'une éventuelle correction.
+            # Après avoir parlé, Nora repasse sa propre phrase par le même llm_work/decode.
             assert _wait_until(
                 lambda: len(fake_llm.tasks) >= 3
                 or entity_host.loops["nora"].last_error is not None
@@ -199,6 +210,21 @@ def test_full_chat_nora_llm_chat_path_runs_only_from_events():
             ]
             assert entity_host.loops["nora"].last_error is None
             assert llm_service.last_error is None
+
+            # Les dossiers mailbox ne sont pas le chemin actif : aucun job n'y est exporté.
+            nora = entity_host.runtime.entities["nora"]
+            assert not list(nora.codec_bridge.outgoing.glob("job_*.json"))
+            assert not list(nora.codec_bridge.incoming.glob("job_*.json"))
+
+            service_history = llm_router.history(
+                "service:nora:llm_work",
+                limit=20,
+                principal_id="nora",
+            )
+            content_types = [item.content_type for item in service_history]
+            assert "causal_stimulus" in content_types
+            assert "causal_codec_request" in content_types
+            assert "causal_codec_reply" in content_types
 
             history = gateway.get_history("private:horizon:nora", limit=10)
             assert [item.sender_id for item in history.messages[-2:]] == ["horizon", "nora"]
