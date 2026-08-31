@@ -14,42 +14,91 @@ def _primary_act(decoded: dict[str, Any]) -> str:
     return str(item.get("type", "other")) if isinstance(item, dict) else "other"
 
 
+def _fine_axes(intent: dict[str, Any]) -> dict[str, float]:
+    """Lit la vue sparse 174D telle qu'elle est conservée dans les snapshots compacts."""
+    vector = intent.get("parametric_intent", {}) if isinstance(intent, dict) else {}
+    if not isinstance(vector, dict):
+        return {}
+    result: dict[str, float] = {}
+    active = vector.get("active_axes", [])
+    if not isinstance(active, list):
+        return result
+    for item in active:
+        if not isinstance(item, dict):
+            continue
+        name = str(item.get("axis", "")).strip()
+        if not name:
+            continue
+        try:
+            result[name] = max(result.get(name, 0.0), float(item.get("activation", 0.0) or 0.0))
+        except (TypeError, ValueError):
+            continue
+    return result
+
+
 def _expected_primary_acts(intent: dict[str, Any], plan: dict[str, Any]) -> set[str]:
     act = str(plan.get("act", "")).strip()
     if act == "express_intention":
         vector = intent.get("intent_vector", {}) if isinstance(intent.get("intent_vector"), dict) else {}
         if float(vector.get("self_correction", 0.0)) >= 0.5 or float(vector.get("correct", 0.0)) >= 0.75:
-            return {"correction", "statement", "answer"}
-        if float(vector.get("creative", 0.0)) >= 0.5:
-            return {"question", "statement", "answer", "social_reaction", "other"}
-        if float(vector.get("clarify", 0.0)) >= 0.45 or float(vector.get("ask", 0.0)) >= 0.55:
-            return {"question", "answer", "statement"}
-        if float(vector.get("initiative", 0.0)) >= 0.6:
-            return {"greeting", "social_reaction", "statement", "question"}
-        return {"answer", "statement", "social_reaction", "correction"}
-    if act == "greet":
-        return {"greeting", "social_reaction"}
-    if act in {"correct", "self_correct"}:
-        return {"correction", "statement", "answer"}
-    if act == "clarify":
-        return {"question", "answer", "statement"}
-    if act == "acknowledge":
-        return {"correction", "social_reaction", "answer", "statement"}
-    if act == "social_contact":
-        return {"greeting", "social_reaction", "statement", "answer"}
-    if act.startswith("answer") or act.startswith("explain") or act in {
+            expected = {"correction", "statement", "answer"}
+        elif float(vector.get("creative", 0.0)) >= 0.5:
+            expected = {"question", "statement", "answer", "social_reaction", "other"}
+        elif float(vector.get("clarify", 0.0)) >= 0.45 or float(vector.get("ask", 0.0)) >= 0.55:
+            expected = {"question", "answer", "statement"}
+        elif float(vector.get("initiative", 0.0)) >= 0.6:
+            expected = {"greeting", "social_reaction", "statement", "question"}
+        else:
+            expected = {"answer", "statement", "social_reaction", "correction"}
+    elif act == "greet":
+        expected = {"greeting", "social_reaction"}
+    elif act in {"correct", "self_correct"}:
+        expected = {"correction", "statement", "answer"}
+    elif act == "clarify":
+        expected = {"question", "answer", "statement"}
+    elif act == "acknowledge":
+        expected = {"correction", "social_reaction", "answer", "statement", "thanks"}
+    elif act == "social_contact":
+        expected = {"greeting", "social_reaction", "statement", "answer", "thanks"}
+    elif act.startswith("answer") or act.startswith("explain") or act in {
         "report_action_result", "state_limit", "capability_limit", "memory_limit",
     }:
-        return {"answer", "statement"}
-    if act.startswith("react") or act in {"brief_social_response", "respond_to_accusation"}:
-        return {"social_reaction", "answer", "statement"}
-    if act == "acknowledge_correction":
-        return {"correction", "answer", "statement"}
-    if act == "initiate_contact":
-        return {"greeting", "social_reaction", "statement", "question"}
-    if act.startswith("perform"):
-        return {"statement", "social_reaction", "answer"}
-    return {"statement", "answer", "social_reaction", "other"}
+        expected = {"answer", "statement"}
+    elif act.startswith("react") or act in {"brief_social_response", "respond_to_accusation"}:
+        expected = {"social_reaction", "answer", "statement"}
+    elif act == "acknowledge_correction":
+        expected = {"correction", "answer", "statement"}
+    elif act == "initiate_contact":
+        expected = {"greeting", "social_reaction", "statement", "question"}
+    elif act.startswith("perform"):
+        expected = {"statement", "social_reaction", "answer"}
+    else:
+        expected = {"statement", "answer", "social_reaction", "other"}
+
+    # Le plan grossier reste une enveloppe de compatibilité. La géométrie 174D peut préciser
+    # qu'un social_contact est en réalité un remerciement, une félicitation ou une réaction.
+    # L'auto-observation doit juger la phrase contre cette intention fine, sinon Nora se
+    # "corrige" précisément lorsqu'elle vient de réaliser correctement l'axe fin.
+    fine = _fine_axes(intent)
+    if fine.get("act.thank", 0.0) >= 0.35:
+        expected.add("thanks")
+    if fine.get("act.greet", 0.0) >= 0.35:
+        expected.add("greeting")
+    if fine.get("act.ask", 0.0) >= 0.45:
+        expected.add("question")
+    if max(fine.get("act.correct", 0.0), fine.get("act.self_correct", 0.0)) >= 0.35:
+        expected.update({"correction", "statement", "answer"})
+    if max(
+        fine.get("act.react", 0.0),
+        fine.get("act.congratulate", 0.0),
+        fine.get("act.encourage", 0.0),
+        fine.get("act.comfort", 0.0),
+        fine.get("act.reassure", 0.0),
+        fine.get("act.joke", 0.0),
+        fine.get("act.tease", 0.0),
+    ) >= 0.30:
+        expected.update({"social_reaction", "statement"})
+    return expected
 
 
 def analyze_expression(intent: dict[str, Any], decoded: dict[str, Any]) -> dict[str, Any]:
