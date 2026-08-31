@@ -47,10 +47,7 @@ def _similarity(left: str, right: str) -> float:
 
 
 def _anchors(content: str) -> list[str]:
-    words = [
-        word for word in _normalized(content).split()
-        if len(word) >= 4 and word not in _STOP_WORDS
-    ]
+    words = [word for word in _normalized(content).split() if len(word) >= 4 and word not in _STOP_WORDS]
     result: list[str] = []
     for word in words:
         if word not in result:
@@ -58,13 +55,7 @@ def _anchors(content: str) -> list[str]:
     return result[:8]
 
 
-def _proposition(
-    source: str,
-    content: str,
-    confidence: float = 0.9,
-    *,
-    anchors: list[str] | None = None,
-) -> dict[str, Any]:
+def _proposition(source: str, content: str, confidence: float = 0.9, *, anchors: list[str] | None = None) -> dict[str, Any]:
     normalized = _normalized(content)
     digest = hashlib.sha256(f"{source}\0{normalized}".encode("utf-8")).hexdigest()[:16]
     return {
@@ -85,12 +76,7 @@ def _self_model_first_person(content: str, display_name: str) -> str:
     text = re.sub(rf"^{escaped}\s+ne\s+doit\b", "Je ne dois", text, flags=re.IGNORECASE)
     text = re.sub(r"^Son\b", "Mon", text)
     text = re.sub(r"^Ses\b", "Mes", text)
-    text = re.sub(
-        r"\bson moteur de langage\b",
-        "mon moteur de langage",
-        text,
-        flags=re.IGNORECASE,
-    )
+    text = re.sub(r"\bson moteur de langage\b", "mon moteur de langage", text, flags=re.IGNORECASE)
     text = re.sub(r"^Le moteur de langage\b", "Mon moteur de langage", text)
     return text
 
@@ -104,19 +90,13 @@ def _question_domains(decoded: dict[str, Any]) -> list[str]:
 
 
 def evaluation_target(
-    decoded: dict[str, Any],
-    actor_id: str,
-    *,
-    entity_id: str,
-    display_name: str,
+    decoded: dict[str, Any], actor_id: str, *, entity_id: str, display_name: str
 ) -> str:
     """Détermine l'objet évalué ; le destinataire grammatical ne suffit pas."""
     for question in decoded.get("questions", []):
         if not isinstance(question, dict) or str(question.get("domain", "")) != "evaluation":
             continue
-        semantic = _normalized(
-            " ".join(str(question.get(key, "")) for key in ("target", "aspect"))
-        )
+        semantic = _normalized(" ".join(str(question.get(key, "")) for key in ("target", "aspect")))
         tokens = set(semantic.split())
         actor_tokens = set(_normalized(actor_id).split())
         entity_tokens = set(_normalized(entity_id).split()) | set(_normalized(display_name).split())
@@ -133,58 +113,38 @@ def evaluation_target(
     if self_ref >= 0.62:
         return "self"
     relation = decoded.get("dialogue_relation", {})
-    if isinstance(relation, dict) and str(relation.get("target_turn", "")) in {
-        "previous_assistant", "recent_context"
-    }:
+    if isinstance(relation, dict) and str(relation.get("target_turn", "")) in {"previous_assistant", "recent_context"}:
         return "previous_topic"
     return "unspecified"
 
 
 def _state_propositions(state: dict[str, Any]) -> list[dict[str, Any]]:
-    """Expose les faits d'état, sans écrire à la place du codec la phrase finale."""
     mood = _FR.get(str(state.get("mood", "neutral")), str(state.get("mood", "neutre")))
-    activation = _FR.get(
-        str(state.get("activation", "calm")), str(state.get("activation", "calme"))
-    )
-    tension_raw = str(state.get("tension", "low"))
-    tension = {
-        "low": "faible",
-        "moderate": "modérée",
-        "high": "élevée",
-        "very_high": "très élevée",
-    }.get(tension_raw, _FR.get(tension_raw, tension_raw))
-    interest = _FR.get(
-        str(state.get("interest", "moderate")), str(state.get("interest", "modéré"))
-    )
-    engagement = _FR.get(
-        str(state.get("engagement", "moderate")), str(state.get("engagement", "modéré"))
-    )
+    activation = _FR.get(str(state.get("activation", "calm")), str(state.get("activation", "calme")))
+    tension = _FR.get(str(state.get("tension", "low")), str(state.get("tension", "faible")))
+    interest = _FR.get(str(state.get("interest", "moderate")), str(state.get("interest", "modéré")))
+    engagement = _FR.get(str(state.get("engagement", "moderate")), str(state.get("engagement", "modéré")))
     return [
         _proposition(
             "current_state",
-            f"humeur/valence actuelle : {mood} ; activation : {activation}",
-            anchors=[mood, activation],
+            f"Mon état fonctionnel actuel est {mood}, avec un niveau d'activation {activation}.",
+            anchors=[mood, activation, "état fonctionnel"],
         ),
         _proposition(
             "current_state",
-            f"tension : {tension} ; intérêt : {interest} ; engagement : {engagement}",
+            f"Ma tension est {tension} ; mon intérêt est {interest} et mon engagement {engagement}.",
             anchors=[tension, interest, engagement],
         ),
     ]
 
 
-def _relationship_propositions(
-    relationship: dict[str, Any], actor_id: str
-) -> list[dict[str, Any]]:
+def _relationship_propositions(relationship: dict[str, Any], actor_id: str) -> list[dict[str, Any]]:
     record = relationship.get("record", {}) if isinstance(relationship, dict) else {}
     values = record.get("values", {}) if isinstance(record, dict) else {}
     familiarity = float(values.get("familiarity", 0.0) or 0.0)
     trust = float(values.get("trust", 0.5) or 0.5)
     tendencies = relationship.get("current_tendencies", {}) if isinstance(relationship, dict) else {}
-    engagement = _FR.get(
-        str(tendencies.get("engagement", "moderate")),
-        str(tendencies.get("engagement", "modéré")),
-    )
+    engagement = _FR.get(str(tendencies.get("engagement", "moderate")), str(tendencies.get("engagement", "modéré")))
     knowledge = (
         f"Je connais encore peu {actor_id} : ma familiarité relationnelle est à un stade initial."
         if familiarity < 0.20
@@ -192,12 +152,7 @@ def _relationship_propositions(
     )
     trust_label = "prudente" if trust < 0.4 else "intermédiaire" if trust < 0.7 else "élevée"
     return [
-        _proposition(
-            "relationship",
-            knowledge,
-            0.92,
-            anchors=[actor_id, "connais", "familiarité", "historique"],
-        ),
+        _proposition("relationship", knowledge, 0.92, anchors=[actor_id, "connais", "familiarité", "historique"]),
         _proposition(
             "relationship",
             f"Mon engagement actuel dans cet échange est {engagement}, avec une confiance relationnelle {trust_label}.",
@@ -207,9 +162,7 @@ def _relationship_propositions(
     ]
 
 
-def _evaluation_propositions(
-    state: dict[str, Any], target: str, actor_id: str, actor_label: str
-) -> list[dict[str, Any]]:
+def _evaluation_propositions(state: dict[str, Any], target: str, actor_id: str, actor_label: str) -> list[dict[str, Any]]:
     if target == actor_id:
         return [
             _proposition(
@@ -270,23 +223,19 @@ def _desire_semantics(decoded: dict[str, Any]) -> str:
 def _desire_propositions(
     desire_state: dict[str, Any], decoded: dict[str, Any], actor_id: str
 ) -> list[dict[str, Any]]:
-    """Projette la disposition actuelle sans confondre préférence, activité partagée et buts."""
+    """Répond à une question de volonté sans confondre préférence, disposition et objectifs."""
     questions = [
         item for item in decoded.get("questions", [])
         if isinstance(item, dict) and str(item.get("domain", "")) == "desire"
     ]
     semantic = _desire_semantics(decoded)
-
-    preference_markers = (
+    preference = any(marker in semantic for marker in (
         "preference", "prefer", "liking", "taste", "gout", "aimer", "appreciation", "apprecier"
-    )
-    joint_markers = (
-        "together", "ensemble", "avec", "joint", "partager", "shared activity",
-        "with sender", "with user", "with interlocutor", "faire ensemble",
-    )
-    preference = any(marker in semantic for marker in preference_markers)
-    together = not preference and any(marker in semantic for marker in joint_markers)
-
+    ))
+    together = not preference and any(marker in semantic for marker in (
+        "willingness", "together", "ensemble", "avec", "joint", "partager", "faire",
+        "shared activity", "with sender", "with user", "with interlocutor",
+    ))
     tendencies = desire_state.get("behavioral_tendencies", {}) if isinstance(desire_state, dict) else {}
     openness = str(tendencies.get("openness_to_contact", "moderate")).strip().casefold()
     playfulness = str(tendencies.get("playfulness", "moderate")).strip().casefold()
@@ -294,96 +243,43 @@ def _desire_propositions(
     if together:
         if openness in {"high", "very_high"} and playfulness in {"moderate", "high", "very_high"}:
             content = (
-                "Disposition actuelle envers une activité partagée avec l'interlocuteur : plutôt ouverte ; "
-                "les détails de l'activité restent non précisés, donc l'accord dépend de la proposition concrète."
+                "Je suis plutôt ouverte à l'idée de faire quelque chose avec toi, "
+                "mais comme la bêtise n'est pas précisée, ça dépend de ce que tu proposes."
             )
-            return [
-                _proposition(
-                    "desire",
-                    content,
-                    0.90,
-                    anchors=["ouverte", "dépend", "proposition"],
-                )
-            ]
+            return [_proposition("desire", content, 0.90, anchors=["ouverte", "dépend", "proposes"])]
         if openness == "low":
             content = (
-                "Disposition actuelle envers une activité partagée avec l'interlocuteur : plutôt réticente ; "
-                "les détails restent insuffisants pour un accord."
+                "Je suis plutôt réticente à l'idée pour l'instant, et la nature de la bêtise "
+                "n'est pas assez précisée pour que je dise oui."
             )
-            return [
-                _proposition(
-                    "desire",
-                    content,
-                    0.88,
-                    anchors=["réticente", "détails", "accord"],
-                )
-            ]
-        content = (
-            "Disposition actuelle envers l'activité partagée proposée : pas de oui ou non arrêté ; "
-            "la réponse dépend de la proposition concrète."
-        )
-        return [
-            _proposition(
-                "desire",
-                content,
-                0.92,
-                anchors=["dépend", "proposition", "oui"],
-            )
-        ]
+            return [_proposition("desire", content, 0.88, anchors=["réticente", "précisée"])]
+        content = "Je n'ai pas de oui ou non arrêté : ça dépend de la bêtise que tu proposes."
+        return [_proposition("desire", content, 0.92, anchors=["dépend", "bêtise", "proposes"])]
 
     if preference:
         return [
             _proposition(
                 "desire",
-                "Préférence personnelle établie pour l'objet précis de cette question : aucune préférence fondée n'est disponible dans l'état causal actuel.",
+                "Je n'ai pas de préférence établie pour l'objet précis de cette question dans mon état actuel.",
                 0.94,
-                anchors=["préférence", "aucune", "établie"],
+                anchors=["préférence", "pas", "établie"],
             )
         ]
 
-    broad_markers = (
-        "general", "overall", "global", "current desire", "desire general", "goal", "goals",
-        "objectif", "objectifs", "priority", "priorite", "what want", "want generally",
+    goals = desire_state.get("active_goals", []) if isinstance(desire_state, dict) else []
+    title = next(
+        (str(item.get("title")) for item in goals if isinstance(item, dict) and item.get("title")),
+        "aucun objectif particulièrement dominant",
     )
-    broad_desire = not questions or any(marker in semantic for marker in broad_markers)
-    if broad_desire:
-        goals = desire_state.get("active_goals", []) if isinstance(desire_state, dict) else []
-        title = next(
-            (str(item.get("title")) for item in goals if isinstance(item, dict) and item.get("title")),
-            "aucun objectif particulièrement dominant",
-        )
-        content = (
-            "Disposition générale actuelle : elle dépend des objectifs et de l'état courant ; "
-            f"objectif actuellement le plus pondéré : « {title} »."
-        )
-        return [
-            _proposition(
-                "desire",
-                content,
-                0.86,
-                anchors=["disposition", "objectif", *_anchors(title)[:2]],
-            )
-        ]
-
-    return [
-        _proposition(
-            "desire",
-            "Disposition spécifique demandée : aucune préférence ou décision suffisamment fondée n'est déterminée par l'état courant.",
-            0.88,
-            anchors=["disposition", "aucune", "fondée"],
-        )
-    ]
+    content = (
+        "Ma disposition actuelle dépend de mes objectifs et de mon état ; "
+        f"l'objectif qui pèse le plus en ce moment est « {title} »."
+    )
+    return [_proposition("desire", content, 0.86, anchors=["disposition", "objectif", *_anchors(title)[:2]])]
 
 
-def _recent_behavior_propositions(
-    recent_decisions: list[dict[str, Any]],
-    basis: dict[str, Any],
-    actor_id: str,
-) -> list[dict[str, Any]]:
-    texts = [
-        str(item.get("spoken_text") or item.get("text") or "").strip()
-        for item in recent_decisions
-    ]
+def _recent_behavior_propositions(recent_decisions: list[dict[str, Any]], basis: dict[str, Any], actor_id: str) -> list[dict[str, Any]]:
+    texts = [str(item.get("spoken_text") or item.get("text") or "").strip() for item in recent_decisions]
     texts = [text for text in texts if text]
     if not texts:
         behavior = basis.get("recent_behavior", {}) if isinstance(basis, dict) else {}
@@ -398,11 +294,8 @@ def _recent_behavior_propositions(
     repeated = len(texts) >= 2 and _similarity(texts[-1], texts[-2]) >= 0.82
     stimulus = basis.get("current_stimulus", {}) if isinstance(basis, dict) else {}
     explicit_repetition = any(
-        isinstance(item, dict)
-        and str(item.get("predicate", "")) == "repeated_previous_answer"
-        and item.get("polarity", True)
-        for item in stimulus.get("propositions", [])
-        if isinstance(stimulus, dict)
+        isinstance(item, dict) and str(item.get("predicate", "")) == "repeated_previous_answer" and item.get("polarity", True)
+        for item in stimulus.get("propositions", []) if isinstance(stimulus, dict)
     )
     if repeated or explicit_repetition:
         return [
@@ -454,18 +347,11 @@ def _source_propositions(
         return [_proposition("identity", f"Je m'appelle {name}.", 1.0, anchors=[name, "appelle"])]
     if source == "self_model":
         model = basis.get("self_model", {})
-        display_name = str(
-            (basis.get("identity") or {}).get("display_name")
-            or (basis.get("identity") or {}).get("subject_id")
-            or "entité"
-        )
+        display_name = str((basis.get("identity") or {}).get("display_name") or (basis.get("identity") or {}).get("subject_id") or "entité")
         facts = [str(value) for value in model.get("established_facts", []) if str(value).strip()]
         limits = [str(value) for value in model.get("epistemic_limits", []) if str(value).strip()]
         ordered = facts[:1] + limits[:1] + facts[1:] + limits[1:]
-        return [
-            _proposition("self_model", _self_model_first_person(value, display_name), 0.98)
-            for value in ordered
-        ]
+        return [_proposition("self_model", _self_model_first_person(value, display_name), 0.98) for value in ordered]
     if source == "capabilities":
         result: list[dict[str, Any]] = []
         for name, raw in (basis.get("capabilities", {}) or {}).items():
@@ -477,124 +363,51 @@ def _source_propositions(
             content = f"La capacité {name} est {'disponible' if available else 'indisponible'} : {description}"
             if reason:
                 content += f" {reason}"
-            result.append(
-                _proposition(
-                    "capabilities",
-                    content,
-                    0.98,
-                    anchors=[
-                        name.replace("_", " "),
-                        "disponible" if available else "indisponible",
-                    ] + _anchors(description)[:3],
-                )
-            )
+            result.append(_proposition("capabilities", content, 0.98, anchors=[name.replace("_", " "), "disponible" if available else "indisponible"] + _anchors(description)[:3]))
         return result
     if source == "goals":
         return [
-            _proposition(
-                "goals",
-                f"Mon objectif actif est : {item.get('title')}.",
-                0.98,
-                anchors=_anchors(str(item.get("title", ""))),
-            )
-            for item in basis.get("active_goals", [])
-            if isinstance(item, dict) and item.get("title")
+            _proposition("goals", f"Mon objectif actif est : {item.get('title')}.", 0.98, anchors=_anchors(str(item.get("title", ""))))
+            for item in basis.get("active_goals", []) if isinstance(item, dict) and item.get("title")
         ]
     if source == "memory":
         memory = basis.get("memory", {})
-        values = [
-            str(item.get("content", ""))
-            for item in memory.get("persistent_memories", [])
-            if isinstance(item, dict)
-        ]
-        values += [
-            str(item.get("text", ""))
-            for item in memory.get("channel_history", [])
-            if isinstance(item, dict)
-        ]
-        return [
-            _proposition("memory", f"Un élément enregistré indique : {value}", 0.82)
-            for value in values if value.strip()
-        ][-4:]
+        values = [str(item.get("content", "")) for item in memory.get("persistent_memories", []) if isinstance(item, dict)]
+        values += [str(item.get("text", "")) for item in memory.get("channel_history", []) if isinstance(item, dict)]
+        return [_proposition("memory", f"Un élément enregistré indique : {value}", 0.82) for value in values if value.strip()][-4:]
     if source == "recent_activity":
         dialogue = (basis.get("recent_activity") or {}).get("dialogue", [])
         count = len(dialogue) if isinstance(dialogue, list) else 0
-        return [
-            _proposition(
-                "recent_activity",
-                f"Mon activité récente a principalement consisté à traiter {count} tours de dialogue disponibles dans ce contexte.",
-                0.88,
-                anchors=["activité récente", "traiter", "dialogue"],
-            )
-        ]
+        return [_proposition("recent_activity", f"Mon activité récente a principalement consisté à traiter {count} tours de dialogue disponibles dans ce contexte.", 0.88, anchors=["activité récente", "traiter", "dialogue"])]
     if source == "understanding":
         understanding = basis.get("understanding", {})
         confidence = float(understanding.get("decoder_confidence", 0.0) or 0.0)
         ambiguities = understanding.get("ambiguities", [])
-        return [
-            _proposition(
-                "understanding",
-                f"Ma confiance de décodage est de {confidence:.2f} et {len(ambiguities) if isinstance(ambiguities, list) else 0} ambiguïté explicite reste signalée.",
-                0.90,
-                anchors=[f"{confidence:.2f}", "décodage", "ambiguïté"],
-            )
-        ]
+        return [_proposition("understanding", f"Ma confiance de décodage est de {confidence:.2f} et {len(ambiguities) if isinstance(ambiguities, list) else 0} ambiguïté explicite reste signalée.", 0.90, anchors=[f"{confidence:.2f}", "décodage", "ambiguïté"])]
     if source == "motivation":
         previous = basis.get("previous_motivation", {})
         intent = previous.get("communicative_intent", {}) if isinstance(previous, dict) else {}
         selected = intent.get("selected_intention", {}) if isinstance(intent, dict) else {}
         reason = str(selected.get("reason", "")).strip()
         if reason:
-            return [
-                _proposition(
-                    "motivation",
-                    f"La raison enregistrée de ma décision précédente était : {reason}",
-                    0.96,
-                )
-            ]
+            return [_proposition("motivation", f"La raison enregistrée de ma décision précédente était : {reason}", 0.96)]
     if source == "desire":
         return _desire_propositions(basis.get("desire_state", {}), decoded, actor_id)
     if source == "output_origin":
         return [
-            _proposition(
-                "output_origin",
-                "Mon noyau a choisi l'intention de parler ; le moteur de langage n'a produit que la formulation exacte.",
-                0.99,
-                anchors=["noyau", "intention", "moteur de langage", "formulation"],
-            )
+            _proposition("output_origin", "Mon noyau a choisi l'intention de parler ; le moteur de langage n'a produit que la formulation exacte.", 0.99, anchors=["noyau", "intention", "moteur de langage", "formulation"])
         ]
     if source == "external_knowledge":
         knowledge = basis.get("external_knowledge", {})
         if not knowledge.get("reliable_source_available"):
-            return [
-                _proposition(
-                    "external_knowledge",
-                    "Je n'ai aucune source externe fiable connectée pour répondre sans inventer.",
-                    0.99,
-                    anchors=["aucune source", "externe", "fiable", "inventer"],
-                )
-            ]
+            return [_proposition("external_knowledge", "Je n'ai aucune source externe fiable connectée pour répondre sans inventer.", 0.99, anchors=["aucune source", "externe", "fiable", "inventer"])]
     if source == "action_result":
         action = basis.get("action_result", {})
         if isinstance(action, dict):
             if not action.get("available", False):
                 reason = str(action.get("reason") or "Aucun outil autorisé n'est connecté.")
-                return [
-                    _proposition(
-                        "action_result",
-                        f"Je ne peux pas exécuter cette action actuellement : {reason}",
-                        0.99,
-                        anchors=["ne peux pas", "action", *_anchors(reason)[:3]],
-                    )
-                ]
-            return [
-                _proposition(
-                    "action_result",
-                    "L'action demandée a été exécutée par le bus d'actions du noyau.",
-                    0.99,
-                    anchors=["action", "exécutée", "noyau"],
-                )
-            ]
+                return [_proposition("action_result", f"Je ne peux pas exécuter cette action actuellement : {reason}", 0.99, anchors=["ne peux pas", "action", *_anchors(reason)[:3]])]
+            return [_proposition("action_result", "L'action demandée a été exécutée par le bus d'actions du noyau.", 0.99, anchors=["action", "exécutée", "noyau"])]
     return []
 
 
@@ -619,13 +432,7 @@ def _social_fallback(decoded: dict[str, Any], actor_id: str) -> str:
     return "D'accord."
 
 
-def choose_speech_act(
-    decoded: dict[str, Any],
-    intent_vector: dict[str, float],
-    action_kind: str,
-    basis: dict[str, Any],
-    performance: bool,
-) -> str:
+def choose_speech_act(decoded: dict[str, Any], intent_vector: dict[str, float], action_kind: str, basis: dict[str, Any], performance: bool) -> str:
     if action_kind == "clarify" or intent_vector.get("clarify", 0.0) >= 0.5:
         return "clarify"
     if performance:
@@ -647,27 +454,15 @@ def choose_speech_act(
         if reaction >= 0.35 or thanks >= 0.35:
             return "acknowledge"
         if decoded.get("questions"):
-            return (
-                "explain"
-                if intent_vector.get("explain", 0.0) > intent_vector.get("answer", 0.0)
-                else "answer"
-            )
+            return "explain" if intent_vector.get("explain", 0.0) > intent_vector.get("answer", 0.0) else "answer"
         return "acknowledge"
 
     if decoded.get("questions"):
-        return (
-            "explain"
-            if intent_vector.get("explain", 0.0) > intent_vector.get("answer", 0.0)
-            else "answer"
-        )
+        return "explain" if intent_vector.get("explain", 0.0) > intent_vector.get("answer", 0.0) else "answer"
     if intent_vector.get("social_contact", 0.0) >= 0.45:
         return "social_contact"
     if intent_vector.get("answer", 0.0) >= 0.55:
-        return (
-            "explain"
-            if intent_vector.get("explain", 0.0) > intent_vector.get("answer", 0.0)
-            else "answer"
-        )
+        return "explain" if intent_vector.get("explain", 0.0) > intent_vector.get("answer", 0.0) else "answer"
     return "communicate"
 
 
@@ -684,21 +479,12 @@ def build_communicative_payload(
 ) -> dict[str, Any]:
     previous = recent_decisions[-1] if recent_decisions else {}
     previous_intent = previous.get("communicative_intent", {}) if isinstance(previous, dict) else {}
-    previous_payload = (
-        previous_intent.get("communicative_payload", {})
-        if isinstance(previous_intent, dict)
-        else {}
-    )
-    relation = (
-        decoded.get("dialogue_relation", {})
-        if isinstance(decoded.get("dialogue_relation"), dict)
-        else {}
-    )
+    previous_payload = previous_intent.get("communicative_payload", {}) if isinstance(previous_intent, dict) else {}
+    relation = decoded.get("dialogue_relation", {}) if isinstance(decoded.get("dialogue_relation"), dict) else {}
     relation_type = str(relation.get("type", ""))
     relation_target = str(relation.get("target_turn", ""))
     domains = set(_question_domains(decoded))
     underspecified = not domains or domains <= {"other", "conversation", "external_knowledge"}
-
     evaluation_of_previous = "evaluation" in selected_sources and any(
         isinstance(item, dict)
         and str(item.get("domain", "")) == "evaluation"
@@ -716,26 +502,16 @@ def build_communicative_payload(
         or decoded.get("expressed_states")
     )
     elliptical_followup = underspecified and not current_semantic_payload and not independent_social
-    previous_reference = relation_target in {"previous_assistant", "recent_context"}
-    correction = (
-        relation_type in {"correction", "repair", "critique"}
-        or intent_vector.get("correct", 0.0) >= 0.45
-    )
-
-    # Un même domaine de contenu n'est pas une preuve de continuité. Deux questions explicites
-    # successives sur le désir peuvent porter sur des objets entièrement différents. Seuls les
-    # tours réellement elliptiques héritent du contenu précédent ; correction et évaluation
-    # explicites gardent leurs routes dédiées.
+    correction = relation_type in {"correction", "repair", "critique"} or intent_vector.get("correct", 0.0) >= 0.45
     is_followup = bool(previous) and not independent_social and (
         correction
         or evaluation_of_previous
         or (
             relation_type in {"follow_up", "continuation"}
-            and previous_reference
+            and relation_target == "previous_assistant"
             and elliptical_followup
         )
     )
-
     if correction:
         relation_to_previous = "repair_previous_answer"
     elif evaluation_of_previous:
@@ -749,16 +525,8 @@ def build_communicative_payload(
     if is_followup:
         for decision in reversed(recent_decisions[-4:]):
             old_intent = decision.get("communicative_intent", {}) if isinstance(decision, dict) else {}
-            old_payload = (
-                old_intent.get("communicative_payload", {})
-                if isinstance(old_intent, dict)
-                else {}
-            )
-            old_sources = (
-                set(old_payload.get("selected_sources", []))
-                if isinstance(old_payload, dict)
-                else set()
-            )
+            old_payload = old_intent.get("communicative_payload", {}) if isinstance(old_intent, dict) else {}
+            old_sources = set(old_payload.get("selected_sources", [])) if isinstance(old_payload, dict) else set()
             if old_sources and not (old_sources & set(selected_sources)):
                 break
             for item in old_payload.get("propositions", []) if isinstance(old_payload, dict) else []:
@@ -768,31 +536,15 @@ def build_communicative_payload(
     pool: list[dict[str, Any]] = []
     if not performance:
         for source in selected_sources:
-            pool.extend(
-                _source_propositions(
-                    source,
-                    basis,
-                    actor_id=actor_id,
-                    decoded=decoded,
-                    recent_decisions=recent_decisions,
-                )
-            )
+            pool.extend(_source_propositions(source, basis, actor_id=actor_id, decoded=decoded, recent_decisions=recent_decisions))
     available = [item for item in pool if str(item.get("id")) not in used_ids]
     if not available and pool and not is_followup:
         available = pool
     propositions = available[:2]
 
     speech_act = choose_speech_act(decoded, intent_vector, action_kind, basis, performance)
-    previous_text = (
-        str(previous.get("spoken_text") or previous.get("text") or "")
-        if is_followup or correction
-        else ""
-    )
-    fallback = " ".join(
-        str(item.get("content", "")).strip()
-        for item in propositions
-        if item.get("content")
-    ).strip()
+    previous_text = str(previous.get("spoken_text") or previous.get("text") or "") if previous else ""
+    fallback = " ".join(str(item.get("content", "")).strip() for item in propositions if item.get("content")).strip()
     if not fallback:
         if speech_act in {"acknowledge", "social_contact"}:
             fallback = _social_fallback(decoded, actor_id)
@@ -810,14 +562,11 @@ def build_communicative_payload(
         "topic": selected_sources[0] if selected_sources else "social_contact",
         "selected_sources": selected_sources,
         "propositions": propositions,
-        "evaluation": {
-            "target": evaluation_target(
-                decoded,
-                actor_id,
-                entity_id=str((basis.get("identity") or {}).get("subject_id", "self")),
-                display_name=str((basis.get("identity") or {}).get("display_name", "self")),
-            )
-        } if "evaluation" in selected_sources else None,
+        "evaluation": {"target": evaluation_target(
+            decoded, actor_id,
+            entity_id=str((basis.get("identity") or {}).get("subject_id", "self")),
+            display_name=str((basis.get("identity") or {}).get("display_name", "self")),
+        )} if "evaluation" in selected_sources else None,
         "relation_to_previous_turn": relation_to_previous,
         "required_novelty": required_novelty,
         "previous_output_text": " ".join(previous_text.split())[:1200],
