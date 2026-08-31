@@ -10,8 +10,22 @@ from threading import Event, Thread
 from typing import Any
 
 from causal_motor.models import utc_now
+from codec_protocol.poste import (
+    CONTENT_CAUSAL_CODEC_REPLY,
+    CONTENT_CAUSAL_CODEC_REQUEST,
+    CONTENT_CAUSAL_STIMULUS,
+    CONTENT_HUMAN_LANGUAGE,
+    LLM_WORK_ID,
+    codec_reply_from_decoded_job,
+    dumps_payload,
+    loads_payload,
+    request_from_job,
+    service_channel_id,
+)
 from la_poste import (
+    Channel,
     EventMessageRouter,
+    MessageEnvelope,
     PosteEvent,
     PosteEventPublisher,
     PosteEventSubscription,
@@ -24,9 +38,10 @@ from .runtime import ProjectRuntime, build_runtime
 class EntityLifeLoop:
     """Vie causale continue d'une entité.
 
-    Contrairement aux services autour d'elle, l'entité possède sa propre dynamique temporelle.
-    Les notifications de La Poste n'appellent jamais directement une réaction : elles sont placées
-    dans l'inbox de l'entité, puis intégrées par sa boucle causale parmi ses autres causes.
+    L'entité vit en continu. La Poste ne déclenche pas une réaction : elle dépose des causes
+    externes dans l'inbox. Le texte humain brut n'entre plus directement dans le moteur actif ;
+    llm_work le traduit d'abord en ``causal_stimulus`` et les intentions sortantes traversent le
+    chemin inverse sous forme ``causal_codec_request``.
     """
 
     def __init__(
@@ -108,35 +123,47 @@ class EntityLifeLoop:
         self._deferred_set.add(message_id)
         self._deferred_messages.append(message_id)
 
-    def _pop_deferred(self) -> str:
-        message_id = self._deferred_messages.popleft()
+    def _discard_deferred(self, message_id: str) -> None:
         self._deferred_set.discard(message_id)
-        return message_id
 
-    def _notify_codec_job(self, job_id: str) -> None:
-        self.publisher.notify(
-            "llm_work",
-            "codec_job_available",
-            {"entity_id": self.entity_id, "job_id": str(job_id)},
-        )
+    @staticmethod
+    def _codec_request_message_id(job_id: str) -> str:
+        return f"msg_codec_request_{str(job_id)}"
 
-    def _export_new_codec_jobs(self, now) -> list[str]:
-        job_ids: list[str] = []
-        for path in self.entity.codec_bridge.export_pending(now):
-            job_ids.append(path.stem)
-            try:
-                self._notify_codec_job(path.stem)
-            except (OSError, ConnectionError, TimeoutError):
-                # Le fichier et le job DB restent persistants. llm_work les réconcilie au démarrage.
-                pass
-        return job_ids
-
-    def _signal_existing_codec_jobs(self) -> None:
-        for path in sorted(self.entity.codec_bridge.outgoing.glob("job_*.json")):
-            try:
-                self._notify_codec_job(path.stem)
-            except (OSError, ConnectionError, TimeoutError):
-                return
+    def _publish_codec_jobs(self, now) -> list[str]:
+        """Publie les jobs DB de l'entité comme enveloppes causales persistantes La Poste."""
+        published: list[str] = []
+        for job in self.entity.engine.storage.jobs(("pending", "exported")):
+            message_id = self._codec_request_message_id(job.job_id)
+            envelope = self.runtime.router.message(message_id)
+            if envelope is None:
+                request = request_from_job(job.request, causal_seq=job.causal_seq)
+                envelope = self.runtime.router.publish(
+                    sender_id=self.entity_id,
+                    channel_id=service_channel_id(self.entity_id),
+                    content=dumps_payload(request),
+                    content_type=CONTENT_CAUSAL_CODEC_REQUEST,
+                    at=now,
+                    message_id=message_id,
+                    reset_hops=True,
+                )
+                published.append(job.job_id)
+            if job.status == "pending":
+                self.entity.engine.storage.mark_job_exported(job.job_id, now)
+            if LLM_WORK_ID in self.runtime.router.pending_recipients(envelope.message_id):
+                try:
+                    self.publisher.notify(
+                        LLM_WORK_ID,
+                        "message_available",
+                        {
+                            "message_id": envelope.message_id,
+                            "content_type": CONTENT_CAUSAL_CODEC_REQUEST,
+                            "entity_id": self.entity_id,
+                        },
+                    )
+                except (OSError, ConnectionError, TimeoutError):
+                    pass
+        return published
 
     def _route_entity_outbound(self, now) -> list[dict[str, Any]]:
         routed: list[dict[str, Any]] = []
@@ -164,44 +191,34 @@ class EntityLifeLoop:
         return routed
 
     def _flush_outputs(self, now) -> None:
-        self._export_new_codec_jobs(now)
+        self._publish_codec_jobs(now)
         self._route_entity_outbound(now)
-        # Une livraison sortante ou l'application d'un codec peut avoir créé un nouveau job.
-        self._export_new_codec_jobs(now)
+        # Un encode appliqué peut créer l'observation de sa propre phrase : même chemin causal.
+        self._publish_codec_jobs(now)
 
     def _reconcile_startup(self) -> None:
         now = utc_now()
-
-        # Réponses produites pendant que l'entité était arrêtée.
-        self.entity.codec_bridge.import_replies(
-            self.entity.engine.process_codec_reply,
-            now,
-        )
+        # Réponses/stimuli techniques durablement présents mais dont le toc toc a été perdu.
+        for envelope in self.runtime.router.pending_messages({self.entity_id}):
+            if (
+                self.entity_id in envelope.recipient_ids
+                and envelope.content_type in {CONTENT_CAUSAL_STIMULUS, CONTENT_CAUSAL_CODEC_REPLY}
+            ):
+                self._defer_message(envelope.message_id)
+        # Jobs causaux créés pendant que llm_work ou La Poste étaient indisponibles.
         self._flush_outputs(now)
 
-        # Jobs déjà exportés pendant que llm_work était absent.
-        self._signal_existing_codec_jobs()
-
-        # Messages durablement présents dans La Poste mais dont le signal a pu être manqué.
-        for envelope in self.runtime.router.pending_messages({self.entity_id}):
-            if self.entity_id in envelope.recipient_ids:
-                self._defer_message(envelope.message_id)
-
     def _handle_poste_event(self, event: PosteEvent, now) -> None:
-        if event.event_type == "message_available":
-            self._defer_message(str(event.payload.get("message_id", "")))
+        if event.event_type != "message_available":
             return
-
-        if event.event_type == "codec_reply_available":
-            job_id = str(event.payload.get("job_id", "")).strip()
-            if not job_id:
-                return
-            self.entity.codec_bridge.import_reply(
-                job_id,
-                self.entity.engine.process_codec_reply,
-                now,
-            )
+        message_id = str(event.payload.get("message_id", "")).strip()
+        if not message_id:
             return
+        # Les messages human_language réveillent également leur destinataire logique, mais le
+        # moteur ne les consomme plus directement. llm_work publiera le causal_stimulus associé.
+        if str(event.payload.get("content_type", "")) == CONTENT_HUMAN_LANGUAGE:
+            return
+        self._defer_message(message_id)
 
     def _drain_external_causes(self, now) -> None:
         while True:
@@ -211,28 +228,124 @@ class EntityLifeLoop:
                 return
             self._handle_poste_event(event, now)
 
-    def _integrate_deferred_messages(self, now) -> None:
-        # Un job linguistique ouvert constitue une tête causale indivisible. Les nouveaux messages
-        # restent dans l'inbox, sans être perdus ni transformer leur arrivée en réaction forcée.
-        while self._deferred_messages and not self.entity.engine.storage.has_open_llm_jobs():
-            message_id = self._deferred_messages[0]
+    def _mark_technical_delivered(self, envelope: MessageEnvelope, now, result: dict[str, Any]) -> None:
+        if self.entity_id in self.runtime.router.pending_recipients(envelope.message_id):
+            self.runtime.router.mark_delivery(
+                envelope.message_id,
+                self.entity_id,
+                status="delivered",
+                at=now,
+                result=result,
+            )
+
+    def _integrate_causal_stimulus(self, envelope: MessageEnvelope, now) -> dict[str, Any]:
+        payload = loads_payload(envelope.content)
+        source_raw = payload.get("source_envelope")
+        decoded = payload.get("decoded")
+        if not isinstance(source_raw, dict) or not isinstance(decoded, dict):
+            raise ValueError("causal_stimulus incomplet.")
+        source = MessageEnvelope.from_dict(source_raw)
+        if str(payload.get("source_message_id", "")) != source.message_id:
+            raise ValueError("causal_stimulus incohérent avec son message source.")
+        if self.entity_id not in source.recipient_ids:
+            raise PermissionError("Le message source ne vise pas cette entité.")
+
+        delivery = self.runtime.scheduler.dispatch_to(source, self.entity_id, now)
+        if delivery is not None and delivery.get("status") != "delivered":
+            raise RuntimeError(str(delivery.get("error") or "Échec d'intégration du message source."))
+        if delivery is None:
+            causal_result = self.entity.engine.storage.inbound_delivery_result(
+                source.message_id,
+                self.entity_id,
+            )
+            if causal_result is None:
+                raise RuntimeError("Message source non livrable et sans résultat causal mémorisé.")
+        else:
+            causal_result = delivery
+
+        job_id = str(causal_result.get("llm_job_id", ""))
+        job = self.entity.engine.storage.job(job_id)
+        if job is None:
+            raise RuntimeError("Job decode local introuvable après intégration du stimulus.")
+        local_reply = codec_reply_from_decoded_job(
+            {**job.request, "causal_seq": job.causal_seq},
+            decoded,
+        )
+        applied = self.entity.engine.process_codec_reply(local_reply, now)
+        result = {
+            "transport": "la_poste",
+            "source_message_id": source.message_id,
+            "decode_job_id": job_id,
+            "application": applied,
+        }
+        self._mark_technical_delivered(envelope, now, result)
+        return result
+
+    def _integrate_codec_reply(self, envelope: MessageEnvelope, now) -> dict[str, Any]:
+        if not self.runtime.router.verify_delivery(envelope, self.entity_id):
+            raise PermissionError("Réponse codec rejetée par la preuve de routage La Poste.")
+        reply = loads_payload(envelope.content)
+        if str(reply.get("subject_id", "")) != self.entity_id:
+            raise PermissionError("Réponse codec destinée à une autre entité.")
+        applied = self.entity.engine.process_codec_reply(reply, now)
+        result = {
+            "transport": "la_poste",
+            "job_id": str(reply.get("job_id", "")),
+            "application": applied,
+        }
+        self._mark_technical_delivered(envelope, now, result)
+        return result
+
+    def _process_pending_codec_replies(self, now) -> bool:
+        """Les réponses codec ont priorité : elles peuvent libérer la tête causale courante."""
+        progressed = False
+        count = len(self._deferred_messages)
+        for _ in range(count):
+            message_id = self._deferred_messages.popleft()
             envelope = self.runtime.router.message(message_id)
             if envelope is None or self.entity_id not in envelope.recipient_ids:
-                self._pop_deferred()
+                self._discard_deferred(message_id)
                 continue
             if self.entity_id not in self.runtime.router.pending_recipients(message_id):
-                self._pop_deferred()
+                self._discard_deferred(message_id)
                 continue
-
-            delivery = self.runtime.scheduler.dispatch_to(envelope, self.entity_id, now)
-            delivered = bool(delivery and delivery.get("status") == "delivered")
-            if delivered:
-                self._pop_deferred()
+            if envelope.content_type == CONTENT_CAUSAL_CODEC_REPLY:
+                self._integrate_codec_reply(envelope, now)
+                self._discard_deferred(message_id)
+                progressed = True
                 self._flush_outputs(now)
                 continue
+            if envelope.content_type in {CONTENT_CAUSAL_STIMULUS}:
+                self._deferred_messages.append(message_id)
+                continue
+            # Le texte humain brut et les protocoles inconnus ne sont pas des causes déjà décodées.
+            self._discard_deferred(message_id)
+        return progressed
 
-            # Une erreur transitoire reste pending/failed dans La Poste. On la retentera lors
-            # d'un prochain cycle interne, sans boucle de retry agressive.
+    def _integrate_deferred_messages(self, now) -> None:
+        self._process_pending_codec_replies(now)
+        if self.entity.engine.storage.has_open_llm_jobs():
+            return
+
+        # Une seule nouvelle cause externe peut ouvrir une tête codec. Les suivantes restent dans
+        # l'inbox jusqu'à ce que cette séquence causale soit terminée.
+        count = len(self._deferred_messages)
+        for _ in range(count):
+            message_id = self._deferred_messages.popleft()
+            envelope = self.runtime.router.message(message_id)
+            if envelope is None or self.entity_id not in envelope.recipient_ids:
+                self._discard_deferred(message_id)
+                continue
+            if self.entity_id not in self.runtime.router.pending_recipients(message_id):
+                self._discard_deferred(message_id)
+                continue
+            if envelope.content_type != CONTENT_CAUSAL_STIMULUS:
+                self._discard_deferred(message_id)
+                continue
+
+            self._integrate_causal_stimulus(envelope, now)
+            self._discard_deferred(message_id)
+            self._flush_outputs(now)
             return
 
     def _life_iteration(self, *, internal_tick_due: bool) -> None:
@@ -271,7 +384,7 @@ class EntityLifeLoop:
 
 
 class EntityHost:
-    """Bootstrap/supervision des vies d'entités actives, sans boucle comportementale centrale."""
+    """Bootstrap/supervision des vies d'entités actives, sans orchestration comportementale."""
 
     def __init__(self, project_path: Path) -> None:
         project_path = project_path.resolve()
@@ -282,11 +395,25 @@ class EntityHost:
         event_host, event_port = poste_config.event_address()
         publisher = PosteEventPublisher(event_host, event_port)
 
-        # Même DB, même contrat, mais les publications de l'entité produisent désormais un
-        # signal après persistance. MessageScheduler conserve ses handlers enregistrés.
-        event_router = EventMessageRouter(runtime.router.path, publisher)
+        event_router = EventMessageRouter(
+            runtime.router.path,
+            publisher,
+            processor_routes=poste_config.processor_routes(),
+        )
         runtime.router = event_router
         runtime.scheduler.router = event_router
+
+        now = utc_now()
+        for entity_id in sorted(runtime.entities):
+            event_router.register_channel(
+                Channel(
+                    channel_id=service_channel_id(entity_id),
+                    kind="private",
+                    visibility="private",
+                    members=(entity_id, LLM_WORK_ID),
+                ),
+                now,
+            )
 
         self.runtime = runtime
         self.publisher = publisher
@@ -332,7 +459,7 @@ def main() -> int:
     host.start()
     print("Entités Projet C actives :")
     print(json.dumps(host.status(), ensure_ascii=False, indent=2))
-    print("Les entités vivent en continu ; La Poste ne fait que leur signaler les causes externes.")
+    print("Les entités vivent en continu ; La Poste leur livre des causes déjà traduites par protocole.")
     print("Ctrl+C pour arrêter.\n")
 
     blocker = Event()
