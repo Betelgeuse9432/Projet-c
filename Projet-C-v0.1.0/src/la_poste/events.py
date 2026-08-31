@@ -209,11 +209,15 @@ class PosteEventBroker:
         self._thread.start()
 
     def shutdown(self) -> None:
-        self._server.shutdown()
+        # socketserver.shutdown() doit être appelé depuis un thread différent de
+        # serve_forever(). Quand le CLI exécute serve_forever() dans son thread
+        # principal, un KeyboardInterrupt en sort déjà : server_close() suffit.
+        thread = self._thread
+        if thread is not None and thread.is_alive():
+            self._server.shutdown()
+            thread.join(timeout=2.0)
+        self._thread = None
         self._server.server_close()
-        if self._thread:
-            self._thread.join(timeout=2.0)
-            self._thread = None
 
 
 class PosteEventPublisher:
