@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from .output_intent import compact_output_intent_vector
+
 
 def _text(value: Any, limit: int = 600) -> str:
     return " ".join(str(value or "").split())[:limit]
@@ -71,18 +73,12 @@ def compact_semantic_frame(decoded: dict[str, Any] | None) -> dict[str, Any]:
 
 
 def compact_answer_basis(basis: dict[str, Any] | None) -> dict[str, Any]:
-    """Réduit les sources internes à une forme bornée utilisable pour la verbalisation.
-
-    Les décisions antérieures et les semantic frames sont toujours compactés afin qu'une
-    intention ne puisse jamais contenir récursivement une copie d'elle-même ou du dialogue.
-    """
+    """Réduit les sources internes à une forme bornée utilisable pour la verbalisation."""
     basis = basis if isinstance(basis, dict) else {}
     out: dict[str, Any] = {}
 
     for key, value in basis.items():
         if key == "current_stimulus":
-            # Le stimulus explique pourquoi l’entité a choisi une intention, mais ne doit pas être
-            # une source factuelle pour l'encodeur. Il est exposé séparément si nécessaire.
             continue
         if key in {"current_state", "capabilities", "relationship", "understanding", "desire_state", "evaluation_state", "identity", "self_model", "external_knowledge", "action_result"}:
             out[key] = _compact_generic(value, depth=0)
@@ -159,7 +155,7 @@ def compact_intent(intent: dict[str, Any] | None, *, include_basis: bool = True)
             for key, value in vector.items()
             if isinstance(value, (int, float))
         },
-        "parametric_intent": _compact_generic(intent.get("parametric_intent", {}), depth=0),
+        "parametric_intent": compact_output_intent_vector(intent.get("parametric_intent", {}), limit=20),
         "recipient": _text(intent.get("recipient"), 120),
         "semantic_focus": [_text(v, 120) for v in intent.get("semantic_focus", [])[:8]] if isinstance(intent.get("semantic_focus"), list) else [],
         "communicative_payload": {
@@ -215,21 +211,12 @@ def compact_decision_record(item: dict[str, Any] | None, *, include_intent_basis
 
 
 def compact_for_encode(intent: dict[str, Any] | None) -> dict[str, Any]:
-    """Paquet minimal autorisé à traverser la frontière entité → encodeur linguistique.
-
-    Le transcript n'est jamais transmis par défaut. Si un élément du passé est nécessaire
-    à la phrase, l’entité doit l'avoir sélectionné dans answer_basis. Le stimulus courant n'est
-    exposé sous forme sémantique compacte que pour les actes qui ont réellement besoin de
-    son contenu (création, clarification, correction), jamais comme texte conversationnel.
-    """
+    """Paquet minimal autorisé à traverser la frontière entité → encodeur linguistique."""
     intent = intent if isinstance(intent, dict) else {}
     result = compact_intent(intent, include_basis=True)
     result.setdefault("grounding", {"answer_basis": {}, "context_only": {}})
     result["grounding"]["context_only"] = {}
 
-    # En v0.8.4, les propositions matérialisées sont le paquet minimal autoritatif. Les
-    # recopier en plus de tout le registre source ferait regrossir le prompt et redonnerait
-    # au codec le choix du contenu. Les anciens intents sans payload restent compatibles.
     raw_payload = intent.get("communicative_payload", {}) if isinstance(intent.get("communicative_payload"), dict) else {}
     payload_act = str(raw_payload.get("speech_act", ""))
     payload_has_propositions = bool(raw_payload.get("propositions"))
@@ -294,7 +281,6 @@ def _compact_generic(value: Any, *, depth: int) -> Any:
         result: dict[str, Any] = {}
         for key, item in list(value.items())[:24]:
             if key in {"communicative_intent", "self_perception", "self_decoded", "own_recent_decisions"}:
-                # Ces champs ont des compacteurs dédiés et sont interdits en récursion générique.
                 continue
             result[str(key)] = _compact_generic(item, depth=depth + 1)
         return result
