@@ -53,6 +53,44 @@ def _previous_content_prior(recent_decisions: list[dict[str, Any]]) -> dict[str,
     return result
 
 
+def _state_target_gate(decoded: dict[str, Any], self_ref: float, other_ref: float) -> float:
+    """Autorise l'état interne seulement lorsqu'il est réellement la cible sémantique.
+
+    `question_domain.internal_state` et `self_state_relevance` ne suffisent pas si le frame
+    indique parallèlement que l'état appartient au sender. Les petits modèles ont justement
+    tendance à confondre « je suis content » avec une pertinence de l'état de Nora parce que
+    le message parle d'un état. La cible, pas le simple thème, décide donc l'ouverture.
+    """
+    state_questions = [
+        item for item in decoded.get("questions", [])
+        if isinstance(item, dict)
+        and str(item.get("domain", "")).strip().casefold() == "internal_state"
+    ]
+    if state_questions:
+        other_targets = {"sender", "user", "interlocutor", "interlocuteur"}
+        self_targets = {"assistant", "self", "agent", "entity", "entite", "entité"}
+        targets = {
+            str(item.get("target", "")).strip().casefold()
+            for item in state_questions
+            if str(item.get("target", "")).strip()
+        }
+        if targets & other_targets and not (targets & self_targets):
+            return 0.0
+        if targets & self_targets:
+            return 1.0
+
+    sender_state = any(
+        isinstance(item, dict)
+        and str(item.get("entity", "")).strip().casefold() in {
+            "sender", "user", "interlocutor", "interlocuteur",
+        }
+        for item in decoded.get("expressed_states", [])
+    )
+    if sender_state and not state_questions:
+        return _clamp(self_ref * (1.0 - 0.95 * other_ref))
+    return _clamp(self_ref * (1.0 - 0.85 * other_ref))
+
+
 def raw_content_scores(decoded: dict[str, Any], recent_decisions: list[dict[str, Any]] | None = None) -> dict[str, float]:
     """Projection continue du stimulus vers les contenus possibles de l’entité.
 
@@ -89,6 +127,13 @@ def raw_content_scores(decoded: dict[str, Any], recent_decisions: list[dict[str,
     other_ref = axis(decoded, "intent.other_reference")
     identity_q = axis(decoded, "question_type.identity_query")
     self_model_q = axis(decoded, "question_domain.self_model")
+
+    # Le thème « état » n'autorise pas à parler de l'état de l'entité si la cible sémantique
+    # est en réalité le sender. C'est la barrière qui manquait devant « je suis trop content ».
+    scores["current_state"] = _clamp(
+        scores["current_state"] * _state_target_gate(decoded, self_ref, other_ref)
+    )
+
     name_only = any(
         isinstance(item, dict)
         and str(item.get("type", "")) == "identity_query"
