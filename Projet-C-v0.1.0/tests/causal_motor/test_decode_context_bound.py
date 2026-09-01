@@ -5,6 +5,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
+from codec_protocol.poste import request_from_job
 from tests.fixtures.legacy_harness import Config
 from tests.fixtures.legacy_harness import build_engine
 
@@ -24,8 +25,8 @@ def config(root: Path) -> Path:
     return path
 
 
-class StatelessDecodeContextTests(unittest.TestCase):
-    def test_codec_adapter_never_injects_dialogue_history(self):
+class StatelessDecodeBoundaryTests(unittest.TestCase):
+    def test_nora_may_snapshot_context_locally_but_la_poste_never_transports_it(self):
         with TemporaryDirectory() as temporary:
             engine = build_engine(config(Path(temporary)), initialize=True, now=NOW)
             channel = "private:horizon:nora"
@@ -40,15 +41,16 @@ class StatelessDecodeContextTests(unittest.TestCase):
             request = engine.interpreter.prepare(
                 "decode_message",
                 {"event_type": "message_received", "actor_id": "horizon", "channel_id": channel,
-                 "visibility": "private", "event_id": 10**9, "text": "et donc ?"},
+                 "visibility": "private", "event_id": 10**9, "text": "et donc ?", "raw_text": "et donc ?"},
                 NOW,
             )
-            context = request["context"]
-            self.assertNotIn("dialogue_context", context)
-            self.assertNotIn("dialogue_context_role", context)
-            self.assertNotIn("communication_style", context)
-            self.assertEqual(context["sender_id"], "horizon")
-            self.assertEqual(context["recipient_id"], "nora")
+            self.assertTrue(request["context"]["dialogue_context"])
+
+            transported = request_from_job(request, causal_seq=1)
+
+            self.assertNotIn("context", transported)
+            self.assertEqual(transported["trigger"]["raw_text"], "et donc ?")
+            self.assertNotIn("ancien-", str(transported))
 
 
 if __name__ == "__main__":
