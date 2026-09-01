@@ -32,33 +32,20 @@ def build_prompt(
             f"Tâche linguistique inconnue : {task}"
         ) from error
 
-    context = (
-        request.get("context")
-        if isinstance(request.get("context"), dict)
-        else {}
-    )
+    trigger = request.get("trigger") if isinstance(request.get("trigger"), dict) else {}
+    causal_frame = request.get("causal_frame") if isinstance(request.get("causal_frame"), dict) else None
 
-    entity_name = str(
-        context.get("agent_display_name")
-        or request.get("subject_id")
-        or "l'entité"
-    )
-    recipient_id = str(
-        context.get("recipient_id")
-        or context.get("sender_id")
-        or "l'interlocuteur"
-    )
+    entity_name = str(request.get("subject_id") or "l'entité")
+    if task == "encode_message" and causal_frame is not None:
+        recipient_id = str(causal_frame.get("recipient") or "l'interlocuteur")
+    else:
+        recipient_id = str(request.get("subject_id") or "l'entité")
 
     system_prompt = SYSTEM_PROMPT.replace(
         "__ENTITY_NAME__",
         entity_name,
     )
 
-    causal_frame = (
-        request.get("causal_frame")
-        if isinstance(request.get("causal_frame"), dict)
-        else None
-    )
     if task == "encode_message" and causal_frame is not None:
         instruction = ENCODE_CAUSAL_PROMPT
 
@@ -69,8 +56,7 @@ def build_prompt(
     )
 
     if task == "encode_message" and causal_frame is not None:
-        # Le frame a déjà été compacté à la frontière causal_motor -> La Poste.
-        # llm_work ne produit pas un second sens intermédiaire : il documente ce frame au LLM.
+        # Le frame courant est l'unique autorité sémantique. llm_work ne possède aucun historique.
         payload = {
             "task": task,
             "causal_frame": causal_frame,
@@ -78,18 +64,10 @@ def build_prompt(
             "entity": entity_name,
         }
     elif task == "encode_message":
-        # Compatibilité historique : les anciens tests et outils synchrones peuvent encore
-        # fournir la décision interne complète. Le chemin événementiel actif utilise causal_frame.
-        decision = (
-            request.get("decision")
-            if isinstance(request.get("decision"), dict)
-            else {}
-        )
-        intent = (
-            decision.get("communicative_intent")
-            if isinstance(decision.get("communicative_intent"), dict)
-            else {}
-        )
+        # Compatibilité historique pour les outils synchrones. Le trajet événementiel actif utilise
+        # exclusivement causal_frame et ne transmet aucun contexte conversationnel.
+        decision = request.get("decision") if isinstance(request.get("decision"), dict) else {}
+        intent = decision.get("communicative_intent") if isinstance(decision.get("communicative_intent"), dict) else {}
         payload = {
             "task": task,
             "intention": compact_for_encode(intent),
@@ -99,8 +77,12 @@ def build_prompt(
     else:
         payload = {
             "task": task,
-            "trigger": request.get("trigger"),
-            "context": context,
+            "utterance": str(trigger.get("raw_text") or trigger.get("text") or ""),
+            "sender_id": str(trigger.get("actor_id") or ""),
+            "recipient_id": str(request.get("subject_id") or ""),
+            "perception_role": str(
+                (causal_frame or {}).get("perception_role", "external_utterance")
+            ),
             "constraints": request.get("constraints"),
         }
 
