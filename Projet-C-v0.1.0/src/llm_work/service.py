@@ -29,10 +29,9 @@ UTC = timezone.utc
 class EventDrivenLLMService:
     """Unique service linguistique événementiel de Projet C.
 
-    Le mode actif transporte requêtes et réponses dans La Poste. Le mode mailbox historique reste
-    disponible temporairement lorsque ``processor``/``router`` ne sont pas fournis, afin de garder
-    les anciens tests et outils synchrones pendant la migration. Dans les deux cas il s'agit du
-    même rôle architectural : traduire langage humain <-> représentation causale.
+    En mode La Poste, le service est strictement sans mémoire conversationnelle : chaque réveil
+    traite uniquement le message ou le causal_frame courant. La continuité et la mémoire restent
+    la responsabilité de l'entité causale.
     """
 
     def __init__(
@@ -99,13 +98,7 @@ class EventDrivenLLMService:
         try:
             self.publisher.notify(recipient_id, event_type, payload)
         except (OSError, ConnectionError, TimeoutError):
-            # Le contenu lui-même est persistant dans La Poste (ou la mailbox legacy). Le signal
-            # n'est qu'un réveil et peut être réconcilié au redémarrage.
             pass
-
-    # ------------------------------------------------------------------
-    # Compatibilité mailbox historique
-    # ------------------------------------------------------------------
 
     def _legacy_schedule_retry(self, subject_id: str, job_id: str, delay: float) -> None:
         holder: list[Timer] = []
@@ -149,16 +142,11 @@ class EventDrivenLLMService:
                 self._legacy_schedule_retry(subject_id, job_id, float(item["retry_in_seconds"]))
 
     def process_once(self) -> list[dict[str, Any]]:
-        """Passe historique explicitement conservée pour ``llm_work once`` et les tests v0.8.4."""
         if self.worker is None:
             return self.reconcile_once()
         results = self.worker.process_cycle()
         self._publish_cycle_results(results)
         return results
-
-    # ------------------------------------------------------------------
-    # Transport La Poste actif
-    # ------------------------------------------------------------------
 
     def _stable_id(self, prefix: str, *parts: str) -> str:
         digest = hashlib.sha256("\0".join(str(part) for part in parts).encode("utf-8")).hexdigest()[:24]
@@ -201,24 +189,6 @@ class EventDrivenLLMService:
             self._timers.add(timer)
         timer.start()
 
-    def _dialogue_context(self, envelope, subject_id: str) -> list[dict[str, str]]:
-        assert self.router is not None
-        history = self.router.history(
-            envelope.channel_id,
-            limit=10,
-            principal_id=subject_id,
-        )
-        result: list[dict[str, str]] = []
-        for item in history:
-            if item.message_id == envelope.message_id or item.content_type != CONTENT_HUMAN_LANGUAGE:
-                continue
-            result.append({
-                "speaker": str(item.sender_id)[:100],
-                "text": " ".join(str(item.content).split())[:800],
-                "occurred_at": str(item.created_at)[:80],
-            })
-        return result[-8:]
-
     def _decode_human_for_subject(self, envelope, subject_id: str) -> None:
         assert self.router is not None and self.processor is not None
         source = self.processor.source(subject_id)
@@ -234,16 +204,6 @@ class EventDrivenLLMService:
             "task": "decode_message",
             "contract_version": "language-perception-v1",
             "causal_seq": 0,
-            "context": {
-                "channel": envelope.channel_id,
-                "visibility": envelope.visibility,
-                "language": "fr",
-                "sender_id": envelope.sender_id,
-                "recipient_id": subject_id,
-                "agent_display_name": str(source.name),
-                "dialogue_context": self._dialogue_context(envelope, subject_id),
-                "dialogue_context_role": "read_only_disambiguation",
-            },
             "trigger": {
                 "event_type": "message_received",
                 "actor_id": envelope.sender_id,
@@ -261,6 +221,7 @@ class EventDrivenLLMService:
                 "llm_may_appraise": False,
                 "llm_may_mutate_state": False,
                 "llm_may_decide": False,
+                "llm_has_conversation_memory": False,
                 "language": "fr",
             },
             "causal_frame": {
@@ -348,7 +309,6 @@ class EventDrivenLLMService:
             self._process_codec_request(envelope)
 
     def reconcile_once(self) -> list[dict[str, Any]]:
-        """Réconciliation unique des messages persistés pendant l'arrêt de llm_work."""
         if not self.poste_mode:
             return []
         assert self.router is not None and self.processor is not None
@@ -376,10 +336,6 @@ class EventDrivenLLMService:
                 before.append(item)
                 self._emit_result(item)
         return before
-
-    # ------------------------------------------------------------------
-    # Boucle événementielle unique
-    # ------------------------------------------------------------------
 
     def run_forever(self, *, max_wakeups: int = 0) -> int:
         self._stop.clear()
