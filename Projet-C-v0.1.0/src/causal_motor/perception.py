@@ -21,10 +21,11 @@ _SENDER_TARGETS = {"sender", "user", "interlocutor", "interlocuteur"}
 
 
 class SemanticFramePolicy:
-    """Normalisations structurelles du frame, sans relecture du langage humain.
+    """Contrôles structurels du frame, sans refaire son interprétation sémantique.
 
-    Cette couche peut résoudre une contradiction entre champs déjà produits par le codec, mais elle
-    n'inspecte jamais les mots ou la ponctuation de l'énoncé original pour refaire le travail du LLM.
+    Une signification comme ``situational_willingness`` appartient au décodeur LLM et à son
+    contrat. Cette couche peut seulement éliminer des contradictions explicites entre champs déjà
+    décodés ; elle ne déduit jamais une nouvelle signification à partir du texte humain.
     """
 
     @staticmethod
@@ -61,27 +62,11 @@ class SemanticFramePolicy:
                 )
 
     @staticmethod
-    def _normalize_question_semantics(result: dict[str, Any]) -> None:
-        questions = [dict(item) for item in result.get("questions", []) if isinstance(item, dict)]
-        for question in questions:
-            domain = str(question.get("domain", "")).strip().casefold()
-            qtype = str(question.get("type", "")).strip().casefold()
-            answer_form = str(question.get("answer_form", "")).strip().casefold()
-            aspect = str(question.get("aspect", "")).strip().casefold()
-            if domain == "desire" or qtype in {"desire_query", "intent_query"}:
-                if answer_form == "boolean" and aspect in {
-                    "", "general", "other", "unspecified", "desire", "intent",
-                }:
-                    question["aspect"] = "situational_willingness"
-        result["questions"] = questions
-
-    @staticmethod
     def _sanitize_sender_state_leak(result: dict[str, Any]) -> None:
-        expressed_states = result.get("expressed_states", [])
         sender_state = any(
             isinstance(item, dict)
             and str(item.get("entity", "")).strip().casefold() in _SENDER_TARGETS
-            for item in expressed_states
+            for item in result.get("expressed_states", [])
         )
         if not sender_state:
             return
@@ -111,7 +96,6 @@ class SemanticFramePolicy:
             "references": [dict(item) for item in decoded.get("references", []) if isinstance(item, dict)],
         }
         cls._sanitize_style_requests(result)
-        cls._normalize_question_semantics(result)
         cls._sanitize_sender_state_leak(result)
         return rebuild_parametric(result)
 
@@ -161,14 +145,12 @@ def _context_required(decoded: dict[str, Any]) -> bool:
         target_turn = str(relation.get("target_turn", "none"))
         if relation_type in _CONTEXTUAL_RELATIONS or target_turn not in {"", "none"}:
             return True
-    for reference in decoded.get("references", []):
-        if not isinstance(reference, dict):
-            continue
-        if str(reference.get("type", "")) in _CONTEXTUAL_REFERENCE_TYPES and (
-            bool(reference.get("ambiguous")) or not str(reference.get("resolved_to", "")).strip()
-        ):
-            return True
-    return False
+    return any(
+        isinstance(reference, dict)
+        and str(reference.get("type", "")) in _CONTEXTUAL_REFERENCE_TYPES
+        and (bool(reference.get("ambiguous")) or not str(reference.get("resolved_to", "")).strip())
+        for reference in decoded.get("references", [])
+    )
 
 
 def _last_dialogue_turn(
@@ -190,12 +172,7 @@ def resolve_conversation_context(
     recent_dialogue: list[dict[str, Any]],
     recent_decisions: list[dict[str, Any]],
 ) -> dict[str, Any]:
-    """Résout une dépendance conversationnelle dans l'espace causal de l'entité.
-
-    Le décodeur indique qu'une phrase dépend du contexte mais ne reçoit jamais ce contexte. Cette
-    fonction utilise ensuite le segment actif possédé par l'entité. Quand la cible est une ancienne
-    prise de parole de l'entité, on privilégie son intention causale enregistrée plutôt que son texte.
-    """
+    """Résout les références contextuelles après décodage, dans Nora et non dans le LLM."""
     relation = decoded.get("dialogue_relation", {})
     relation = dict(relation) if isinstance(relation, dict) else {}
     unresolved_refs = [
@@ -242,7 +219,7 @@ def resolve_conversation_context(
     desired_speaker = actor_id if target_turn == "previous_user" else None
     previous_turn = _last_dialogue_turn(recent_dialogue, speaker=desired_speaker)
     if previous_turn is not None:
-        # Le texte reste dans le contexte interne de Nora. Il n'est pas destiné au codec sortant.
+        # Cette surface reste une ressource interne de contexte. Le transport causal la supprimera.
         result["target"] = {
             "kind": "previous_dialogue_turn",
             "speaker_id": str(previous_turn.get("speaker", "")),
