@@ -75,7 +75,7 @@ class CodecAdapter:
                 "recipient_id": self.config.subject_id,
                 "agent_display_name": self.config.display_name,
                 "dialogue_context": dialogue_context,
-                "dialogue_context_role": "nora_internal_only",
+                "dialogue_context_role": "read_only_disambiguation",
             }
             if self_observation:
                 context.update({
@@ -113,7 +113,7 @@ class CodecAdapter:
             "decision": decision,
             "context": context,
             "constraints": {
-                "llm_role": "execution_only",
+                "llm_role": "language_codec_only",
                 "llm_may_appraise": False,
                 "llm_may_mutate_state": False,
                 "llm_may_choose_memory": False,
