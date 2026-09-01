@@ -105,6 +105,19 @@ def choose_speech_act(
     return "communicate"
 
 
+def _surface_free_intent(intent: dict[str, Any]) -> dict[str, Any]:
+    compact = compact_intent(intent, include_basis=True)
+    grounding = compact.get("grounding")
+    if isinstance(grounding, dict):
+        grounding["context_only"] = {}
+    payload = compact.get("communicative_payload")
+    if isinstance(payload, dict):
+        payload.pop("propositions", None)
+        payload.pop("fallback_text", None)
+        payload.pop("previous_output_text", None)
+    return compact
+
+
 def _context_resolution(
     decoded: dict[str, Any], recent_decisions: list[dict[str, Any]]
 ) -> dict[str, Any]:
@@ -130,7 +143,7 @@ def _context_resolution(
             result["target"] = {
                 "kind": "previous_entity_intent",
                 "completed_at": previous.get("completed_at"),
-                "intent": compact_intent(intent, include_basis=True),
+                "intent": _surface_free_intent(intent),
             }
     return result
 
@@ -243,8 +256,6 @@ def build_communicative_payload(
             "do_not_recite_internal_variable_names": True,
             "do_not_copy_interlocutor_as_own_statement": True,
         },
-        # Compatibilité de structure avec les anciens snapshots. Ces champs restent vides et ne
-        # contiennent plus jamais de surface humaine préfabriquée.
         "propositions": [],
         "forbidden_proposition_ids": [],
     }
