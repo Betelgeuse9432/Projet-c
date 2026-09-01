@@ -117,11 +117,11 @@ def _transported_job() -> dict:
     }
 
 
-def test_causal_motor_authors_the_language_instruction():
+def test_causal_motor_authors_the_complete_language_instruction():
     request = _encode_job()
     instruction = request["llm_instruction"]
 
-    assert instruction["schema_name"] == "encode_message"
+    assert instruction["schema"]["required"] == ["text"]
     assert instruction["temperature"] == 0.55
     assert "causal_frame" in instruction["prompt"]
     assert "current_state" in instruction["prompt"]
@@ -140,6 +140,7 @@ def test_llm_work_executes_exact_motor_instruction_without_rewriting_or_paramete
     assert len(client.calls) == 1
     assert client.calls[0]["system"] == instruction["system"]
     assert client.calls[0]["prompt"] == instruction["prompt"]
+    assert client.calls[0]["schema"] == instruction["schema"]
     assert client.calls[0]["task"] == "encode_message"
     assert client.calls[0]["temperature"] == instruction["temperature"] == 0.55
     assert processed.reply["output"] == {"text": "Réponse exécutée telle que demandée."}
