@@ -90,7 +90,7 @@ def test_encode_transport_contains_motor_authored_instruction_without_conversati
     assert "context" not in transported
     assert "decision" not in transported
     assert "causal_frame" not in transported
-    assert transported["llm_instruction"]["schema_name"] == "encode_message"
+    assert transported["llm_instruction"]["schema"]["required"] == ["text"]
     assert "previous_output_text" not in json.dumps(frame, ensure_ascii=False)
     assert "Phrase française historique" not in json.dumps(frame, ensure_ascii=False)
     assert frame["stimulus_semantics"]["questions"][0]["aspect"] == "situational_willingness"
