@@ -20,12 +20,7 @@ class ProcessedCodecMessage:
 
 
 class PosteCodecProcessor:
-    """Cœur linguistique de llm_work pour les messages transportés par La Poste.
-
-    Il ne possède aucune mailbox et ne décide aucun comportement. Le moteur causal fournit une
-    représentation causale ; ce processeur explique ce contrat au LLM et retourne une
-    représentation décodée ou une phrase. L'autorité transport est celle de La Poste.
-    """
+    """Codec linguistique stateless de llm_work pour le transport La Poste."""
 
     def __init__(self, config: EngineConfig, client: LanguageClient) -> None:
         self.config = config
@@ -53,7 +48,6 @@ class PosteCodecProcessor:
             "interpreter_id",
             "subject_id",
             "task",
-            "context",
             "trigger",
             "constraints",
             "causal_seq",
@@ -61,6 +55,8 @@ class PosteCodecProcessor:
         missing = required - set(request)
         if missing:
             raise ValueError(f"Requête codec incomplète : {sorted(missing)}")
+        if "context" in request:
+            raise ValueError("Le transport codec La Poste ne doit contenir aucun contexte conversationnel.")
         if request["protocol_version"] != PROTOCOL_VERSION:
             raise ValueError("Version du protocole codec incompatible.")
         task = str(request["task"])
@@ -72,15 +68,17 @@ class PosteCodecProcessor:
         causal_seq = request["causal_seq"]
         if not isinstance(causal_seq, int) or causal_seq < 0:
             raise ValueError("causal_seq invalide.")
-        if task == "encode_message":
-            frame = request.get("causal_frame")
-            if not isinstance(frame, dict) or frame.get("kind") != "communicative_intent":
-                raise ValueError("Une requête d'encodage doit transporter un causal_frame communicatif.")
+        frame = request.get("causal_frame")
+        if not isinstance(frame, dict):
+            raise ValueError("Une requête codec doit transporter son causal_frame courant.")
+        if task == "encode_message" and frame.get("kind") != "communicative_intent":
+            raise ValueError("Une requête d'encodage doit transporter un causal_frame communicatif.")
+        if task == "decode_message" and frame.get("kind") != "language_perception_request":
+            raise ValueError("Une requête de décodage doit transporter une demande de perception courante.")
         return request
 
     @staticmethod
     def _guard_request(request: dict[str, Any]) -> dict[str, Any]:
-        """Construit le garde sémantique depuis les contraintes causales, pas depuis du français."""
         frame = request.get("causal_frame", {}) if isinstance(request.get("causal_frame"), dict) else {}
         validation = frame.get("validation", {}) if isinstance(frame.get("validation"), dict) else {}
         return {
@@ -102,7 +100,6 @@ class PosteCodecProcessor:
         frame: dict[str, Any] | None,
         output: dict[str, Any],
     ) -> list[str]:
-        """Gardes structurels du transport causal, sans décider la formulation."""
         if not isinstance(frame, dict):
             return []
         selected = frame.get("selected_intention", {}) if isinstance(frame.get("selected_intention"), dict) else {}
