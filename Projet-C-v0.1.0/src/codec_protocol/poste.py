@@ -33,24 +33,6 @@ def loads_payload(content: str) -> dict[str, Any]:
     return payload
 
 
-def _compact_context(context: dict[str, Any]) -> dict[str, Any]:
-    return {
-        key: context[key]
-        for key in (
-            "channel",
-            "visibility",
-            "language",
-            "sender_id",
-            "recipient_id",
-            "agent_display_name",
-            "perception_role",
-            "original_recipient_id",
-            "requires_response",
-        )
-        if key in context
-    }
-
-
 def _compact_trigger(trigger: dict[str, Any], *, include_text: bool) -> dict[str, Any]:
     result = {
         key: trigger[key]
@@ -79,12 +61,7 @@ def _compact_trigger(trigger: dict[str, Any], *, include_text: bool) -> dict[str
 
 
 def _strip_surface_from_compact_intent(value: Any) -> Any:
-    """Retire des snapshots d'intention les anciennes réalisations linguistiques.
-
-    Une auto-correction doit recevoir l'intention causale originale, pas les propositions ou
-    fallback_text qui servaient à l'ancien encodeur. Sinon le français préfabriqué redevient
-    artificiellement une source causale.
-    """
+    """Retire des snapshots d'intention les anciennes réalisations linguistiques."""
     if not isinstance(value, dict):
         return value
     result = dict(value)
@@ -139,14 +116,6 @@ def _causal_frame_from_intent(intent: dict[str, Any]) -> dict[str, Any]:
         )
 
     stimulus = answer_basis.get("current_stimulus")
-    relation = str(payload.get("relation_to_previous_turn", "new_turn"))
-    # Une ancienne phrase complète n'est pas une cause du nouveau tour. On ne la transmet que
-    # lorsqu'il s'agit réellement d'une continuation ; l'auto-correction possède sa propre
-    # previous_spoken_text dans state_basis.
-    previous_output = ""
-    if relation != "new_turn" and str(intent.get("decision_origin", "")) != "self_perception":
-        previous_output = str(payload.get("previous_output_text", ""))[:1200]
-
     return {
         "kind": "communicative_intent",
         "authority": str(intent.get("authority", "causal_core")),
@@ -180,11 +149,6 @@ def _causal_frame_from_intent(intent: dict[str, Any]) -> dict[str, Any]:
         "stimulus_semantics": compact_semantic_frame(stimulus) if isinstance(stimulus, dict) else {},
         "validation": validation,
         "style": style,
-        "surface_context": {
-            "previous_output_text": previous_output,
-            "relation_to_previous_turn": relation,
-            "required_novelty": float(payload.get("required_novelty", 0.0) or 0.0),
-        },
     }
 
 
@@ -193,7 +157,6 @@ def request_from_job(request: dict[str, Any], *, causal_seq: int) -> dict[str, A
     if task not in {"decode_message", "encode_message"}:
         raise ValueError(f"Tâche codec non transportable : {task!r}")
 
-    context = request.get("context", {}) if isinstance(request.get("context"), dict) else {}
     trigger = request.get("trigger", {}) if isinstance(request.get("trigger"), dict) else {}
     result: dict[str, Any] = {
         "protocol_version": request.get("protocol_version"),
@@ -205,7 +168,6 @@ def request_from_job(request: dict[str, Any], *, causal_seq: int) -> dict[str, A
         "created_at": request.get("created_at"),
         "snapshot_revision": int(request.get("snapshot_revision", 0) or 0),
         "causal_seq": int(causal_seq),
-        "context": _compact_context(context),
         "trigger": _compact_trigger(trigger, include_text=task == "decode_message"),
         "constraints": dict(request.get("constraints", {})) if isinstance(request.get("constraints"), dict) else {},
     }
@@ -217,7 +179,11 @@ def request_from_job(request: dict[str, Any], *, causal_seq: int) -> dict[str, A
     else:
         result["causal_frame"] = {
             "kind": "language_perception_request",
-            "perception_role": str(context.get("perception_role", "external_utterance")),
+            "perception_role": (
+                "self_utterance_observation"
+                if str(trigger.get("event_type", "")) == "self_utterance_observation"
+                else "external_utterance"
+            ),
         }
     return result
 
