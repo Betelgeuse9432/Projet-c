@@ -17,11 +17,12 @@ class ProcessedCodecMessage:
 
 
 class PosteCodecProcessor:
-    """Exécuteur LLM stateless.
+    """Exécuteur LLM strictement stateless.
 
-    llm_work ne construit aucune instruction, n'interprète aucune intention, ne choisit aucun
-    schéma et n'applique aucune règle comportementale. Il vérifie seulement l'enveloppe technique,
-    exécute ``llm_instruction`` avec le client LLM et renvoie l'objet produit au demandeur.
+    ``llm_work`` ne construit aucune instruction, n'interprète aucune intention, ne choisit aucun
+    schéma, ne corrige aucun comportement et ne possède aucun contexte. Il vérifie uniquement la
+    forme technique du job, transmet exactement l'instruction reçue au backend LLM et retourne
+    l'objet produit au demandeur.
     """
 
     def __init__(self, config: EngineConfig, client: LanguageClient) -> None:
@@ -56,8 +57,12 @@ class PosteCodecProcessor:
         missing = required - set(request)
         if missing:
             raise ValueError(f"Requête LLM incomplète : {sorted(missing)}")
-        if "context" in request:
-            raise ValueError("llm_work ne reçoit aucun contexte conversationnel.")
+        forbidden = {"context", "decision", "causal_frame", "conversation_history"} & set(request)
+        if forbidden:
+            raise ValueError(
+                "llm_work ne reçoit aucune donnée cognitive ou conversationnelle hors de "
+                f"llm_instruction : {sorted(forbidden)}"
+            )
         if request["protocol_version"] != PROTOCOL_VERSION:
             raise ValueError("Version du protocole LLM incompatible.")
         source = self.source(str(request["subject_id"]))
@@ -79,28 +84,11 @@ class PosteCodecProcessor:
         if not isinstance(instruction.get("schema"), dict) or not instruction["schema"]:
             raise ValueError("llm_instruction.schema doit être un schéma JSON non vide.")
         temperature = instruction.get("temperature")
-        if not isinstance(temperature, (int, float)) or not 0.0 <= float(temperature) <= 2.0:
+        if not isinstance(temperature, (int, float)) or isinstance(temperature, bool):
+            raise ValueError("llm_instruction.temperature doit être numérique.")
+        if not 0.0 <= float(temperature) <= 2.0:
             raise ValueError("llm_instruction.temperature invalide.")
         return request
-
-    def _generate(self, *, task: str, instruction: dict[str, Any]) -> GenerationResult:
-        kwargs = {
-            "task": task,
-            "system": str(instruction["system"]),
-            "prompt": str(instruction["prompt"]),
-            "schema": dict(instruction["schema"]),
-        }
-        try:
-            return self.client.generate(
-                **kwargs,
-                temperature=float(instruction["temperature"]),
-            )
-        except TypeError as error:
-            # Compatibilité temporaire des faux clients historiques. Le vrai client Ollama accepte
-            # les paramètres complets fournis par le moteur causal.
-            if "temperature" not in str(error):
-                raise
-            return self.client.generate(**kwargs)
 
     def process(self, raw_request: dict[str, Any]) -> ProcessedCodecMessage:
         request = self._validate_request(raw_request)
@@ -112,10 +100,16 @@ class PosteCodecProcessor:
                 f"Prompt trop long : {len(prompt)} caractères, maximum {self.config.max_prompt_characters}."
             )
 
-        generation = self._generate(task=task, instruction=instruction)
+        generation: GenerationResult = self.client.generate(
+            task=task,
+            system=str(instruction["system"]),
+            prompt=prompt,
+            schema=dict(instruction["schema"]),
+            temperature=float(instruction["temperature"]),
+        )
         output = generation.output
         if not isinstance(output, dict):
-            raise ValueError("Le LLM doit renvoyer un objet JSON.")
+            raise ValueError("Le backend LLM doit renvoyer un objet JSON.")
 
         reply = {
             "protocol_version": request["protocol_version"],
@@ -138,7 +132,7 @@ class PosteCodecProcessor:
             },
         }
         trigger = request.get("trigger", {}) if isinstance(request.get("trigger"), dict) else {}
-        result = {
+        log = {
             "job_id": request["job_id"],
             "source": str(self.source(str(request["subject_id"])).name),
             "task": task,
@@ -154,4 +148,4 @@ class PosteCodecProcessor:
                 trigger.get("source_message_id") or trigger.get("message_id") or ""
             ),
         }
-        return ProcessedCodecMessage(reply=reply, log=result)
+        return ProcessedCodecMessage(reply=reply, log=log)
