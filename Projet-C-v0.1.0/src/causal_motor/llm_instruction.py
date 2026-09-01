@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 import json
+from copy import deepcopy
 from typing import Any
 
+from codec_protocol.llm_schemas import schema_for
 from codec_protocol.poste import causal_frame_from_intent
 
 
@@ -94,6 +96,6 @@ def build_llm_instruction(request: dict[str, Any]) -> dict[str, Any]:
     return {
         "system": SYSTEM_PROMPT,
         "prompt": prompt,
-        "schema_name": task,
+        "schema": deepcopy(schema_for(task)),
         "temperature": temperature,
     }
