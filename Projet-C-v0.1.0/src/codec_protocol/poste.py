@@ -61,7 +61,6 @@ def _compact_trigger(trigger: dict[str, Any], *, include_text: bool) -> dict[str
 
 
 def _strip_surface_from_compact_intent(value: Any) -> Any:
-    """Retire des snapshots d'intention les anciennes réalisations linguistiques."""
     if not isinstance(value, dict):
         return value
     result = dict(value)
@@ -75,7 +74,7 @@ def _strip_surface_from_compact_intent(value: Any) -> Any:
     return result
 
 
-def _causal_frame_from_intent(intent: dict[str, Any]) -> dict[str, Any]:
+def causal_frame_from_intent(intent: dict[str, Any]) -> dict[str, Any]:
     grounding = intent.get("grounding", {}) if isinstance(intent.get("grounding"), dict) else {}
     answer_basis = grounding.get("answer_basis", {}) if isinstance(grounding.get("answer_basis"), dict) else {}
     payload = intent.get("communicative_payload", {}) if isinstance(intent.get("communicative_payload"), dict) else {}
@@ -156,9 +155,12 @@ def request_from_job(request: dict[str, Any], *, causal_seq: int) -> dict[str, A
     task = str(request.get("task", ""))
     if task not in {"decode_message", "encode_message"}:
         raise ValueError(f"Tâche codec non transportable : {task!r}")
+    instruction = request.get("llm_instruction")
+    if not isinstance(instruction, dict):
+        raise ValueError("Le moteur causal doit fournir llm_instruction avant transport.")
 
     trigger = request.get("trigger", {}) if isinstance(request.get("trigger"), dict) else {}
-    result: dict[str, Any] = {
+    return {
         "protocol_version": request.get("protocol_version"),
         "job_id": str(request.get("job_id", "")),
         "interpreter_id": str(request.get("interpreter_id", "")),
@@ -168,24 +170,9 @@ def request_from_job(request: dict[str, Any], *, causal_seq: int) -> dict[str, A
         "created_at": request.get("created_at"),
         "snapshot_revision": int(request.get("snapshot_revision", 0) or 0),
         "causal_seq": int(causal_seq),
-        "trigger": _compact_trigger(trigger, include_text=task == "decode_message"),
-        "constraints": dict(request.get("constraints", {})) if isinstance(request.get("constraints"), dict) else {},
+        "trigger": _compact_trigger(trigger, include_text=False),
+        "llm_instruction": dict(instruction),
     }
-
-    if task == "encode_message":
-        decision = request.get("decision", {}) if isinstance(request.get("decision"), dict) else {}
-        intent = decision.get("communicative_intent", {}) if isinstance(decision.get("communicative_intent"), dict) else {}
-        result["causal_frame"] = _causal_frame_from_intent(intent)
-    else:
-        result["causal_frame"] = {
-            "kind": "language_perception_request",
-            "perception_role": (
-                "self_utterance_observation"
-                if str(trigger.get("event_type", "")) == "self_utterance_observation"
-                else "external_utterance"
-            ),
-        }
-    return result
 
 
 def codec_reply_from_decoded_job(job_request: dict[str, Any], output: dict[str, Any]) -> dict[str, Any]:
