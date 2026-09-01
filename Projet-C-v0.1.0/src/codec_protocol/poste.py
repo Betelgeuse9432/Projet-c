@@ -78,6 +78,26 @@ def _compact_trigger(trigger: dict[str, Any], *, include_text: bool) -> dict[str
     return result
 
 
+def _strip_surface_from_compact_intent(value: Any) -> Any:
+    """Retire des snapshots d'intention les anciennes réalisations linguistiques.
+
+    Une auto-correction doit recevoir l'intention causale originale, pas les propositions ou
+    fallback_text qui servaient à l'ancien encodeur. Sinon le français préfabriqué redevient
+    artificiellement une source causale.
+    """
+    if not isinstance(value, dict):
+        return value
+    result = dict(value)
+    payload = result.get("communicative_payload")
+    if isinstance(payload, dict):
+        result["communicative_payload"] = {
+            key: item
+            for key, item in payload.items()
+            if key not in {"propositions", "fallback_text", "previous_output_text"}
+        }
+    return result
+
+
 def _causal_frame_from_intent(intent: dict[str, Any]) -> dict[str, Any]:
     grounding = intent.get("grounding", {}) if isinstance(intent.get("grounding"), dict) else {}
     answer_basis = grounding.get("answer_basis", {}) if isinstance(grounding.get("answer_basis"), dict) else {}
@@ -94,10 +114,6 @@ def _causal_frame_from_intent(intent: dict[str, Any]) -> dict[str, Any]:
         if str(value).strip()
     ] if isinstance(payload.get("selected_sources"), list) else []
 
-    # Les propositions linguistiques et fallback_text restent internes au noyau pour la
-    # compatibilité/validation historique. Elles ne traversent pas La Poste : llm_work reçoit
-    # uniquement les causes, vecteurs et bases factuelles dont il a besoin pour construire sa
-    # propre représentation linguistique intermédiaire.
     filtered_basis: dict[str, Any] = {}
     for key, value in answer_basis.items():
         if key == "current_stimulus":
@@ -116,7 +132,21 @@ def _causal_frame_from_intent(intent: dict[str, Any]) -> dict[str, Any]:
             continue
         filtered_basis[key] = value
 
+    compacted_basis = compact_answer_basis(filtered_basis)
+    if "original_internal_intent" in compacted_basis:
+        compacted_basis["original_internal_intent"] = _strip_surface_from_compact_intent(
+            compacted_basis["original_internal_intent"]
+        )
+
     stimulus = answer_basis.get("current_stimulus")
+    relation = str(payload.get("relation_to_previous_turn", "new_turn"))
+    # Une ancienne phrase complète n'est pas une cause du nouveau tour. On ne la transmet que
+    # lorsqu'il s'agit réellement d'une continuation ; l'auto-correction possède sa propre
+    # previous_spoken_text dans state_basis.
+    previous_output = ""
+    if relation != "new_turn" and str(intent.get("decision_origin", "")) != "self_perception":
+        previous_output = str(payload.get("previous_output_text", ""))[:1200]
+
     return {
         "kind": "communicative_intent",
         "authority": str(intent.get("authority", "causal_core")),
@@ -146,13 +176,13 @@ def _causal_frame_from_intent(intent: dict[str, Any]) -> dict[str, Any]:
             "length": str(plan.get("length", "")),
         },
         "selected_sources": selected_sources,
-        "state_basis": compact_answer_basis(filtered_basis),
+        "state_basis": compacted_basis,
         "stimulus_semantics": compact_semantic_frame(stimulus) if isinstance(stimulus, dict) else {},
         "validation": validation,
         "style": style,
         "surface_context": {
-            "previous_output_text": str(payload.get("previous_output_text", ""))[:1200],
-            "relation_to_previous_turn": str(payload.get("relation_to_previous_turn", "new_turn")),
+            "previous_output_text": previous_output,
+            "relation_to_previous_turn": relation,
             "required_novelty": float(payload.get("required_novelty", 0.0) or 0.0),
         },
     }
@@ -193,11 +223,6 @@ def request_from_job(request: dict[str, Any], *, causal_seq: int) -> dict[str, A
 
 
 def codec_reply_from_decoded_job(job_request: dict[str, Any], output: dict[str, Any]) -> dict[str, Any]:
-    """Construit une réponse locale valide à un job decode déjà réalisé avant l'entité.
-
-    Le moteur causal conserve ainsi sa transaction/idempotence historiques, mais aucun second
-    appel LLM n'est nécessaire : la représentation causale est déjà revenue par La Poste.
-    """
     return {
         "protocol_version": job_request["protocol_version"],
         "job_id": job_request["job_id"],
