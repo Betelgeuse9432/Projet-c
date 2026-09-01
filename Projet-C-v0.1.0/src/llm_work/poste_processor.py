@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import re
 from typing import Any
 
 from codec_protocol import blocking_expression_violations, expression_violations
@@ -94,29 +95,62 @@ class PosteCodecProcessor:
     def _surface_key(value: Any) -> str:
         return " ".join(str(value or "").casefold().split()).strip(" .!?;,:\"'«»")
 
+    @staticmethod
+    def _lexical_key(value: Any) -> str:
+        """Normalisation robuste pour comparer le sens de surface sans ponctuation."""
+        return " ".join(re.findall(r"[0-9a-zà-öø-ÿ]+", str(value or "").casefold()))
+
     @classmethod
     def _causal_blocking_violations(
         cls,
         frame: dict[str, Any] | None,
         output: dict[str, Any],
+        *,
+        subject_id: str = "",
     ) -> list[str]:
         if not isinstance(frame, dict):
             return []
+
+        violations: list[str] = []
         selected = frame.get("selected_intention", {}) if isinstance(frame.get("selected_intention"), dict) else {}
+        plan = frame.get("speech_plan", {}) if isinstance(frame.get("speech_plan"), dict) else {}
+        stimulus = frame.get("stimulus_semantics", {}) if isinstance(frame.get("stimulus_semantics"), dict) else {}
+        current_surface = cls._surface_key(output.get("text"))
+        current_lexical = cls._lexical_key(output.get("text"))
+
+        # Un encodeur qui répond en recopiant la question n'a pas réalisé l'acte décidé par Nora.
+        # Ce garde ne décide aucun contenu : il refuse seulement une non-réalisation manifeste.
+        stimulus_summary = cls._lexical_key(stimulus.get("literal_summary"))
+        speech_act = str(plan.get("act", ""))
+        if speech_act == "answer" and stimulus_summary and current_lexical == stimulus_summary:
+            violations.append(
+                "answer_echoes_stimulus: la formulation recopie le stimulus au lieu de réaliser la réponse décidée"
+            )
+
+        # Le sujet est le locuteur, pas son propre interlocuteur. L'identité courante fait partie
+        # du contrat du tour et n'est pas de la mémoire conversationnelle.
+        recipient = cls._lexical_key(frame.get("recipient"))
+        speaker = cls._lexical_key(subject_id)
+        if speaker and recipient and speaker != recipient:
+            greetings = ("bonjour", "salut", "coucou", "bonsoir")
+            if any(current_lexical.startswith(f"{greeting} {speaker}") for greeting in greetings):
+                violations.append(
+                    "speaker_addressed_as_recipient: le codec s'adresse au locuteur lui-même au lieu du destinataire courant"
+                )
+
         is_self_correction = (
             str(frame.get("decision_origin", "")) == "self_perception"
             or str(selected.get("kind", "")) == "self_correct"
         )
-        if not is_self_correction:
-            return []
-        basis = frame.get("state_basis", {}) if isinstance(frame.get("state_basis"), dict) else {}
-        previous = cls._surface_key(basis.get("previous_spoken_text"))
-        current = cls._surface_key(output.get("text"))
-        if previous and current == previous:
-            return [
-                "self_correction_unchanged_surface: la correction répète exactement la formulation jugée inadéquate"
-            ]
-        return []
+        if is_self_correction:
+            basis = frame.get("state_basis", {}) if isinstance(frame.get("state_basis"), dict) else {}
+            previous = cls._surface_key(basis.get("previous_spoken_text"))
+            if previous and current_surface == previous:
+                violations.append(
+                    "self_correction_unchanged_surface: la correction répète exactement la formulation jugée inadéquate"
+                )
+
+        return violations
 
     def process(self, raw_request: dict[str, Any]) -> ProcessedCodecMessage:
         request = self._validate_request(raw_request)
@@ -150,7 +184,11 @@ class PosteCodecProcessor:
 
             diagnostics = expression_violations(self._guard_request(request), output)
             blocking = list(blocking_expression_violations(diagnostics))
-            causal_blocking = self._causal_blocking_violations(causal_frame, output)
+            causal_blocking = self._causal_blocking_violations(
+                causal_frame,
+                output,
+                subject_id=str(request.get("subject_id", "")),
+            )
             diagnostics.extend(causal_blocking)
             blocking.extend(causal_blocking)
             if not blocking:
