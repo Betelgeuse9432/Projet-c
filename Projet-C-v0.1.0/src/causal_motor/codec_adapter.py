@@ -9,14 +9,15 @@ from codec_protocol import blocking_expression_violations, expression_violations
 from .entity_config import EntityConfig
 from .codec_contracts import ContractRegistry
 from .models import iso
-from .semantics import semantic_projection
+from .semantics import expression_projection, semantic_projection
 
 
 class CodecAdapter:
-    """Construit et valide les paquets du codec pour une entité causale.
+    """Construit et valide les jobs linguistiques d'une entité causale.
 
-    Le codec est volontairement sans contexte conversationnel. Nora résout elle-même la continuité,
-    les références et la mémoire avant de demander une traduction linguistique.
+    Le champ local `context` reste un instantané d'audit appartenant à Nora et aux outils de
+    compatibilité historiques. Le sérialiseur La Poste l'élimine intégralement : llm_work ne reçoit
+    jamais ce contexte et ses prompts ne le consultent pas.
     """
 
     def __init__(self, config: EntityConfig, storage, state_engine, contracts: ContractRegistry):
@@ -49,6 +50,22 @@ class CodecAdapter:
 
         if task == "decode_message":
             self_observation = str(trigger.get("event_type", "")) == "self_utterance_observation"
+            before_event_id = trigger.get("event_id")
+            raw_dialogue = [] if self_observation else self.storage.recent_dialogue(
+                actor_id,
+                limit=self.config.dialogue_context_limit,
+                before_event_id=int(before_event_id) if before_event_id is not None else None,
+                channel_id=channel_id,
+            )
+            dialogue_context = [
+                {
+                    "speaker": str(item.get("speaker", "")),
+                    "text": str(item.get("text", ""))[:800],
+                    "occurred_at": str(item.get("occurred_at", "")),
+                }
+                for item in raw_dialogue
+                if isinstance(item, dict) and str(item.get("text", "")).strip()
+            ]
             context = {
                 "channel": channel_id,
                 "visibility": visibility,
@@ -56,6 +73,8 @@ class CodecAdapter:
                 "sender_id": actor_id,
                 "recipient_id": self.config.subject_id,
                 "agent_display_name": self.config.display_name,
+                "dialogue_context": dialogue_context,
+                "dialogue_context_role": "nora_internal_only",
             }
             if self_observation:
                 context.update({
@@ -64,6 +83,7 @@ class CodecAdapter:
                     "requires_response": False,
                 })
         elif task == "encode_message":
+            projection = self.projection(actor_id)
             context = {
                 "channel": channel_id,
                 "visibility": visibility,
@@ -71,6 +91,7 @@ class CodecAdapter:
                 "sender_id": self.config.subject_id,
                 "recipient_id": actor_id,
                 "agent_display_name": self.config.display_name,
+                "communication_style": expression_projection(projection),
             }
         else:
             raise ValueError(f"Le LLM ne peut recevoir qu'une tâche de communication : {task}")
@@ -123,11 +144,6 @@ class CodecAdapter:
             metadata = reply.get("engine_metadata", {}) if isinstance(reply.get("engine_metadata"), dict) else {}
             transported_by_poste = str(metadata.get("transport", "")) == "la_poste"
             if not transported_by_poste:
-                # Compatibilité historique : les anciens codecs recevaient des propositions déjà
-                # verbalisées et étaient contrôlés par anchors lexicaux. Dans le nouveau trajet
-                # La Poste, llm_work reçoit le causal brut et Nora redécode ensuite sa phrase pour
-                # vérifier son alignement. Réappliquer ici les vieux anchors forcerait le langage
-                # télémétrique que l'on retire.
                 violations = expression_violations(job.request, output)
                 blocking = blocking_expression_violations(violations)
                 if blocking:
