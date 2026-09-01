@@ -34,10 +34,15 @@ def build_prompt(
 
     trigger = request.get("trigger") if isinstance(request.get("trigger"), dict) else {}
     causal_frame = request.get("causal_frame") if isinstance(request.get("causal_frame"), dict) else None
+    legacy_context = request.get("context") if isinstance(request.get("context"), dict) else {}
 
     entity_name = str(request.get("subject_id") or "l'entité")
     if task == "encode_message" and causal_frame is not None:
         recipient_id = str(causal_frame.get("recipient") or "l'interlocuteur")
+    elif task == "encode_message":
+        # Uniquement pour le chemin de compatibilité historique. Le transport La Poste n'envoie
+        # jamais cette structure et s'appuie exclusivement sur causal_frame.recipient.
+        recipient_id = str(legacy_context.get("recipient_id") or "l'interlocuteur")
     else:
         recipient_id = str(request.get("subject_id") or "l'entité")
 
@@ -56,7 +61,6 @@ def build_prompt(
     )
 
     if task == "encode_message" and causal_frame is not None:
-        # Le frame courant est l'unique autorité sémantique. llm_work ne possède aucun historique.
         payload = {
             "task": task,
             "causal_frame": causal_frame,
@@ -64,8 +68,6 @@ def build_prompt(
             "entity": entity_name,
         }
     elif task == "encode_message":
-        # Compatibilité historique pour les outils synchrones. Le trajet événementiel actif utilise
-        # exclusivement causal_frame et ne transmet aucun contexte conversationnel.
         decision = request.get("decision") if isinstance(request.get("decision"), dict) else {}
         intent = decision.get("communicative_intent") if isinstance(decision.get("communicative_intent"), dict) else {}
         payload = {
