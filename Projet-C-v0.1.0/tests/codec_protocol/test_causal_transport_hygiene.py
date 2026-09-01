@@ -1,11 +1,19 @@
 from __future__ import annotations
 
+import json
+
+from causal_motor.llm_instruction import build_llm_instruction
 from codec_protocol.poste import request_from_job
 from codec_protocol.version import PROTOCOL_VERSION
 
 
+def _with_instruction(request: dict) -> dict:
+    request["llm_instruction"] = build_llm_instruction(request)
+    return request
+
+
 def _request(intent: dict) -> dict:
-    return {
+    return _with_instruction({
         "protocol_version": PROTOCOL_VERSION,
         "job_id": "job_test",
         "interpreter_id": "project-c.nora.interpreter",
@@ -21,9 +29,9 @@ def _request(intent: dict) -> dict:
             "dialogue_context": [{"speaker": "horizon", "text": "ne doit jamais sortir"}],
         },
         "trigger": {"source_message_id": "msg_current"},
-        "constraints": {"llm_role": "language_codec_only"},
+        "constraints": {"llm_role": "execution_only"},
         "decision": {"communicative_intent": intent},
-    }
+    })
 
 
 def _base_intent() -> dict:
@@ -69,18 +77,26 @@ def _base_intent() -> dict:
     }
 
 
-def test_encode_transport_contains_only_current_causal_intent_not_conversation_context():
+def _instruction_data(transported: dict) -> dict:
+    prompt = transported["llm_instruction"]["prompt"]
+    return json.loads(prompt.split("DONNÉES DU JOB COURANT :\n", 1)[1])
+
+
+def test_encode_transport_contains_motor_authored_instruction_without_conversation_context():
     transported = request_from_job(_request(_base_intent()), causal_seq=1)
-    frame = transported["causal_frame"]
+    data = _instruction_data(transported)
+    frame = data["causal_frame"]
 
     assert "context" not in transported
-    assert "surface_context" not in frame
-    assert "previous_output_text" not in str(frame)
-    assert "Phrase française historique" not in str(frame)
+    assert "decision" not in transported
+    assert "causal_frame" not in transported
+    assert transported["llm_instruction"]["schema_name"] == "encode_message"
+    assert "previous_output_text" not in json.dumps(frame, ensure_ascii=False)
+    assert "Phrase française historique" not in json.dumps(frame, ensure_ascii=False)
     assert frame["stimulus_semantics"]["questions"][0]["aspect"] == "situational_willingness"
 
 
-def test_self_correction_original_intent_contains_causal_structure_not_old_french_payload():
+def test_self_correction_instruction_keeps_causal_original_but_strips_old_prefabricated_surface():
     original = _base_intent()
     correction = {
         "authority": "causal_core",
@@ -108,7 +124,7 @@ def test_self_correction_original_intent_contains_causal_structure_not_old_frenc
     }
 
     transported = request_from_job(_request(correction), causal_seq=2)
-    basis = transported["causal_frame"]["state_basis"]
+    basis = _instruction_data(transported)["causal_frame"]["state_basis"]
     snapshot = basis["original_internal_intent"]
     payload = snapshot["communicative_payload"]
 
@@ -120,8 +136,8 @@ def test_self_correction_original_intent_contains_causal_structure_not_old_frenc
     assert snapshot["stimulus_semantics"]["questions"][0]["aspect"] == "situational_willingness"
 
 
-def test_decode_transport_drops_local_context_and_keeps_only_current_utterance():
-    request = {
+def test_decode_transport_contains_only_motor_authored_instruction_for_current_utterance():
+    request = _with_instruction({
         "protocol_version": PROTOCOL_VERSION,
         "job_id": "job_decode",
         "interpreter_id": "project-c.nora.interpreter",
@@ -142,15 +158,14 @@ def test_decode_transport_drops_local_context_and_keeps_only_current_utterance()
             "raw_text": "et donc ?",
             "message_id": "msg_now",
         },
-        "constraints": {"llm_role": "language_codec_only"},
-    }
+        "constraints": {"llm_role": "execution_only"},
+    })
 
     transported = request_from_job(request, causal_seq=3)
+    prompt = transported["llm_instruction"]["prompt"]
 
     assert "context" not in transported
-    assert transported["trigger"]["raw_text"] == "et donc ?"
-    assert transported["causal_frame"] == {
-        "kind": "language_perception_request",
-        "perception_role": "external_utterance",
-    }
+    assert "raw_text" not in transported["trigger"]
+    assert "et donc ?" in prompt
+    assert "ancien texte" not in prompt
     assert "ancien texte" not in str(transported)
