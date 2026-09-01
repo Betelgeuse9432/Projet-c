@@ -9,6 +9,7 @@ from typing import Any
 
 from causal_motor.codec_adapter import CodecAdapter
 from causal_motor.codec_contracts import ContractRegistry
+from causal_motor.context_storage import ContextStorage
 from causal_motor.definitions import ModelDefinition, load_json
 from causal_motor.dynamics import StateEngine
 from causal_motor.engine import CausalEngine
@@ -300,7 +301,7 @@ def _build_causal_engine(
     config = EntityConfig.load(entity_config_path)
     model_path = motor_config.model_path(motor_config_path)
     model = ModelDefinition.load(model_path)
-    storage = Storage(
+    storage = ContextStorage(
         config.database_path(entity_config_path),
         default_private_channel=f"private:{config.primary_contact_id}:{config.entity_id}",
     )
