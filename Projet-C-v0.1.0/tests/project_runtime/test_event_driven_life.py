@@ -22,7 +22,7 @@ from tests.llm_work.test_llm_engine import FakeLanguageClient
 from tests.project_runtime.test_architecture import make_project
 
 
-PROCESSORS = {"human_language": ["llm_work"]}
+PROCESSORS: dict[str, list[str]] = {}
 
 
 def _write_event_endpoint(root: Path, host: str, port: int) -> None:
@@ -57,7 +57,7 @@ def _wait_for_gateway_message(gateway: ChatGateway, subscriber, timeout: float =
     return None
 
 
-def test_raw_human_message_is_not_consumed_by_nora_before_llm_translation():
+def test_human_message_is_accepted_by_nora_and_opens_motor_authored_decode_job_without_llm_work():
     with TemporaryDirectory() as td:
         root = Path(td)
         project = make_project(root, with_iris=False)
@@ -84,12 +84,15 @@ def test_raw_human_message_is_not_consumed_by_nora_before_llm_translation():
                 at=now,
             )
 
-            # Nora reçoit bien le toc toc réseau mais le texte brut n'est pas une cause comprise.
-            # Sans llm_work, aucun job cognitif ne doit apparaître et le message reste à livrer.
-            time.sleep(0.10)
+            assert _wait_until(lambda: bool(host.runtime.entities["nora"].engine.storage.jobs()))
             nora = host.runtime.entities["nora"]
-            assert nora.engine.storage.jobs() == []
-            assert "nora" in router.pending_recipients(envelope.message_id)
+            jobs = nora.engine.storage.jobs()
+            assert len(jobs) == 1
+            job = jobs[0]
+            assert job.task == "decode_message"
+            assert "llm_instruction" in job.request
+            assert "toc toc" in job.request["llm_instruction"]["prompt"]
+            assert "nora" not in router.pending_recipients(envelope.message_id)
             assert host.loops["nora"].last_error is None
         finally:
             host.stop()
@@ -138,8 +141,8 @@ def test_event_driven_entity_route_does_not_directly_execute_other_entities():
             broker.shutdown()
 
 
-def test_full_chat_llm_nora_llm_chat_path_uses_la_poste_payloads_only():
-    """chat -> Poste -> LLM decode -> Poste -> Nora -> Poste -> LLM encode -> Poste -> chat."""
+def test_full_chat_nora_llm_nora_chat_path_uses_only_explicit_llm_jobs():
+    """chat -> Poste -> Nora -> LLM job -> Poste -> llm_work -> Poste -> Nora -> chat."""
     with TemporaryDirectory() as td:
         root = Path(td)
         project = make_project(root, with_iris=False)
@@ -192,12 +195,15 @@ def test_full_chat_llm_nora_llm_chat_path_uses_la_poste_payloads_only():
             assert sent.sender_id == "horizon"
 
             received = _wait_for_gateway_message(gateway, subscriber)
-            assert received is not None
+            assert received is not None, (
+                entity_host.loops["nora"].last_error,
+                llm_service.last_error,
+            )
             assert received["sender_id"] == "nora"
             assert received["channel_id"] == "private:horizon:nora"
             assert "pont linguistique" in received["content"]
 
-            # Après avoir parlé, Nora repasse sa propre phrase par le même llm_work/decode.
+            # Nora commande aussi elle-même le décodage de sa propre phrase pour l'auto-perception.
             assert _wait_until(
                 lambda: len(fake_llm.tasks) >= 3
                 or entity_host.loops["nora"].last_error is not None
@@ -211,7 +217,6 @@ def test_full_chat_llm_nora_llm_chat_path_uses_la_poste_payloads_only():
             assert entity_host.loops["nora"].last_error is None
             assert llm_service.last_error is None
 
-            # Les dossiers mailbox ne sont pas le chemin actif : aucun job n'y est exporté.
             nora = entity_host.runtime.entities["nora"]
             assert not list(nora.codec_bridge.outgoing.glob("job_*.json"))
             assert not list(nora.codec_bridge.incoming.glob("job_*.json"))
@@ -222,9 +227,17 @@ def test_full_chat_llm_nora_llm_chat_path_uses_la_poste_payloads_only():
                 principal_id="nora",
             )
             content_types = [item.content_type for item in service_history]
-            assert "causal_stimulus" in content_types
-            assert "causal_codec_request" in content_types
-            assert "causal_codec_reply" in content_types
+            assert "causal_stimulus" not in content_types
+            assert content_types.count("causal_codec_request") >= 3
+            assert content_types.count("causal_codec_reply") >= 3
+
+            # Chaque requête de service est un job déjà instruit par le moteur causal.
+            requests = [item for item in service_history if item.content_type == "causal_codec_request"]
+            assert requests
+            for item in requests:
+                payload = json.loads(item.content)
+                assert "llm_instruction" in payload
+                assert "context" not in payload
 
             history = gateway.get_history("private:horizon:nora", limit=10)
             assert [item.sender_id for item in history.messages[-2:]] == ["horizon", "nora"]
