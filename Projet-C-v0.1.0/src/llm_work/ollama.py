@@ -9,6 +9,8 @@ from typing import Any
 from .config import EngineConfig
 
 
+# Repli uniquement pour l'ancien chemin mailbox. Le transport La Poste actif fournit
+# explicitement la température dans llm_instruction, depuis le moteur causal.
 TEMPERATURES = {
     "decode_message": 0.05,
     "encode_message": 0.55,
@@ -81,11 +83,17 @@ class OllamaClient:
         system: str,
         prompt: str,
         schema: dict[str, Any],
+        temperature: float | None = None,
     ) -> GenerationResult:
         grounded_prompt = (
             prompt
             + "\n\nSchéma JSON exact attendu :\n"
             + json.dumps(schema, ensure_ascii=False, separators=(",", ":"))
+        )
+        effective_temperature = (
+            float(temperature)
+            if temperature is not None
+            else float(TEMPERATURES[task])
         )
         body: dict[str, Any] = {
             "model": self.config.model,
@@ -96,7 +104,7 @@ class OllamaClient:
             "think": False,
             "keep_alive": self.config.keep_alive,
             "options": {
-                "temperature": TEMPERATURES[task],
+                "temperature": effective_temperature,
                 "num_ctx": self.config.context_tokens,
             },
         }
@@ -106,10 +114,6 @@ class OllamaClient:
         except OllamaError as error:
             if not self._is_grammar_error(error):
                 raise
-            # Certaines versions/couples modèle-runner d'Ollama refusent les
-            # schémas complexes au moment de construire leur grammaire. Le
-            # mode JSON reste contraint, puis validate_output contrôle encore
-            # strictement chaque champ avant que l’entité reçoive la réponse.
             body["format"] = "json"
             format_mode = "json_fallback"
             payload = self._post_generate(body)
