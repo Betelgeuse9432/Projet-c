@@ -14,6 +14,25 @@ CONTENT_CAUSAL_CODEC_REPLY = "causal_codec_reply"
 CONTENT_CAUSAL_STIMULUS = "causal_stimulus"
 CONTENT_HUMAN_LANGUAGE = "human_language"
 
+_SOURCE_TO_BASIS = {
+    "current_state": "current_state",
+    "capabilities": "capabilities",
+    "relationship": "relationship",
+    "goals": "active_goals",
+    "memory": "memory",
+    "recent_activity": "recent_activity",
+    "understanding": "understanding",
+    "recent_behavior": "recent_behavior",
+    "motivation": "previous_motivation",
+    "desire": "desire_state",
+    "output_origin": "output_origin",
+    "evaluation": "evaluation_state",
+    "identity": "identity",
+    "self_model": "self_model",
+    "external_knowledge": "external_knowledge",
+    "action_result": "action_result",
+}
+
 
 def service_channel_id(subject_id: str) -> str:
     subject_id = str(subject_id).strip()
@@ -65,15 +84,35 @@ def _compact_trigger(trigger: dict[str, Any], *, include_text: bool) -> dict[str
 def _strip_surface_from_compact_intent(value: Any) -> Any:
     if not isinstance(value, dict):
         return value
-    result = dict(value)
+    result = deepcopy(value)
     payload = result.get("communicative_payload")
     if isinstance(payload, dict):
-        result["communicative_payload"] = {
-            key: item
-            for key, item in payload.items()
-            if key not in {"propositions", "fallback_text", "previous_output_text"}
-        }
+        for key in ("propositions", "fallback_text", "previous_output_text"):
+            payload.pop(key, None)
+    grounding = result.get("grounding")
+    if isinstance(grounding, dict):
+        grounding["context_only"] = {}
+    self_perception = result.get("self_perception")
+    if isinstance(self_perception, dict):
+        self_perception.pop("spoken_text", None)
     return result
+
+
+def _expression_spec(payload: dict[str, Any]) -> dict[str, Any]:
+    """Vue transportable de ce que l'entité veut exprimer, jamais d'une phrase à produire."""
+    clean = deepcopy(payload)
+    for key in ("propositions", "fallback_text", "previous_output_text", "forbidden_proposition_ids"):
+        clean.pop(key, None)
+    targets = clean.get("response_targets")
+    if isinstance(targets, dict):
+        resolution = targets.get("context_resolution")
+        if isinstance(resolution, dict):
+            target = resolution.get("target")
+            if isinstance(target, dict) and isinstance(target.get("intent"), dict):
+                target["intent"] = _strip_surface_from_compact_intent(target["intent"])
+            if isinstance(target, dict):
+                target.pop("text", None)
+    return clean
 
 
 def causal_frame_from_intent(intent: dict[str, Any]) -> dict[str, Any]:
@@ -91,22 +130,24 @@ def causal_frame_from_intent(intent: dict[str, Any]) -> dict[str, Any]:
         for value in payload.get("selected_sources", [])
         if str(value).strip()
     ] if isinstance(payload.get("selected_sources"), list) else []
+    selected_basis_keys = {
+        _SOURCE_TO_BASIS[source]
+        for source in selected_sources
+        if source in _SOURCE_TO_BASIS
+    }
 
+    always_allowed = {
+        "identity",
+        "original_internal_intent",
+        "self_decoded_previous_utterance",
+        "previous_spoken_text",
+        "expression_alignment",
+    }
     filtered_basis: dict[str, Any] = {}
     for key, value in answer_basis.items():
         if key == "current_stimulus":
             continue
-        if selected_sources and key not in selected_sources and key not in {
-            "identity",
-            "relationship",
-            "desire_state",
-            "evaluation_state",
-            "current_state",
-            "original_internal_intent",
-            "self_decoded_previous_utterance",
-            "previous_spoken_text",
-            "expression_alignment",
-        }:
+        if selected_basis_keys and key not in selected_basis_keys and key not in always_allowed:
             continue
         filtered_basis[key] = value
 
@@ -131,7 +172,9 @@ def causal_frame_from_intent(intent: dict[str, Any]) -> dict[str, Any]:
             for key, value in vector.items()
             if isinstance(value, (int, float))
         },
-        "parametric_intent": compact_output_intent_vector(intent.get("parametric_intent", {}), limit=24),
+        "parametric_intent": compact_output_intent_vector(
+            intent.get("parametric_intent", {}), limit=24
+        ),
         "semantic_focus": [str(value) for value in intent.get("semantic_focus", [])[:8]]
         if isinstance(intent.get("semantic_focus"), list)
         else [],
@@ -141,15 +184,18 @@ def causal_frame_from_intent(intent: dict[str, Any]) -> dict[str, Any]:
             "semantic_focus": [str(value) for value in plan.get("semantic_focus", [])[:8]]
             if isinstance(plan.get("semantic_focus"), list)
             else [],
-            "conversation_moves": plan.get("conversation_moves", {}),
-            "answer_scope": plan.get("answer_scope", {}),
+            "conversation_moves": deepcopy(plan.get("conversation_moves", {})),
+            "answer_scope": deepcopy(plan.get("answer_scope", {})),
             "length": str(plan.get("length", "")),
         },
+        "expression_spec": _expression_spec(payload),
         "selected_sources": selected_sources,
         "state_basis": compacted_basis,
-        "stimulus_semantics": compact_semantic_frame(stimulus) if isinstance(stimulus, dict) else {},
-        "validation": validation,
-        "style": style,
+        "stimulus_semantics": compact_semantic_frame(stimulus)
+        if isinstance(stimulus, dict)
+        else {},
+        "validation": deepcopy(validation),
+        "style": deepcopy(style),
     }
 
 
@@ -163,7 +209,7 @@ def _transport_llm_instruction(instruction: dict[str, Any]) -> dict[str, Any]:
     if not schema_name:
         raise ValueError("llm_instruction.schema_name est requis.")
     temperature = instruction.get("temperature")
-    if not isinstance(temperature, (int, float)):
+    if not isinstance(temperature, (int, float)) or isinstance(temperature, bool):
         raise ValueError("llm_instruction.temperature doit être numérique.")
     return {
         "system": str(instruction.get("system", "")),
