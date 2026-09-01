@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from codec_protocol.compact import compact_intent
 from codec_protocol.parametric import axis
 
 
@@ -23,6 +24,7 @@ _SOURCE_BASIS_KEYS = {
     "external_knowledge": "external_knowledge",
     "action_result": "action_result",
 }
+_CONTEXTUAL_RELATIONS = {"continuation", "follow_up", "reaction", "correction", "clarification"}
 
 
 def evaluation_target(
@@ -103,7 +105,39 @@ def choose_speech_act(
     return "communicate"
 
 
-def _response_targets(decoded: dict[str, Any]) -> dict[str, Any]:
+def _context_resolution(
+    decoded: dict[str, Any], recent_decisions: list[dict[str, Any]]
+) -> dict[str, Any]:
+    relation = decoded.get("dialogue_relation", {})
+    relation = dict(relation) if isinstance(relation, dict) else {}
+    relation_type = str(relation.get("type", ""))
+    target_turn = str(relation.get("target_turn", "none"))
+    required = relation_type in _CONTEXTUAL_RELATIONS or target_turn in {
+        "previous_assistant", "recent_context",
+    }
+    result: dict[str, Any] = {
+        "required": required,
+        "status": "not_required" if not required else "missing_active_context",
+        "target": None,
+    }
+    if not required:
+        return result
+    if target_turn in {"previous_assistant", "recent_context", "unspecified"} and recent_decisions:
+        previous = recent_decisions[-1]
+        intent = previous.get("communicative_intent", {})
+        if isinstance(intent, dict) and intent:
+            result["status"] = "resolved"
+            result["target"] = {
+                "kind": "previous_entity_intent",
+                "completed_at": previous.get("completed_at"),
+                "intent": compact_intent(intent, include_basis=True),
+            }
+    return result
+
+
+def _response_targets(
+    decoded: dict[str, Any], recent_decisions: list[dict[str, Any]]
+) -> dict[str, Any]:
     return {
         "questions": [
             {
@@ -137,6 +171,7 @@ def _response_targets(decoded: dict[str, Any]) -> dict[str, Any]:
         "dialogue_relation": dict(decoded.get("dialogue_relation", {}))
         if isinstance(decoded.get("dialogue_relation"), dict)
         else {},
+        "context_resolution": _context_resolution(decoded, recent_decisions),
     }
 
 
@@ -163,7 +198,7 @@ def build_communicative_payload(
     relation_type = str(relation.get("type", ""))
     target_turn = str(relation.get("target_turn", "none"))
     contextual = bool(recent_decisions) and (
-        relation_type in {"continuation", "follow_up", "reaction", "correction", "clarification"}
+        relation_type in _CONTEXTUAL_RELATIONS
         or target_turn in {"previous_assistant", "recent_context"}
     )
     if relation_type == "correction" or intent_vector.get("correct", 0.0) >= 0.45:
@@ -189,7 +224,7 @@ def build_communicative_payload(
         "recipient": actor_id,
         "selected_sources": selected,
         "content_goals": content_goals,
-        "response_targets": _response_targets(decoded),
+        "response_targets": _response_targets(decoded, recent_decisions),
         "relation_to_previous_turn": relation_to_previous,
         "required_novelty": 0.72 if contextual else 0.25,
         "evaluation": {
