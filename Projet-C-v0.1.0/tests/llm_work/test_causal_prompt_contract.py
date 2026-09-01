@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from causal_motor.llm_instruction import build_llm_instruction
+from codec_protocol.poste import request_from_job
 from codec_protocol.version import PROTOCOL_VERSION
 from llm_work.config import EngineConfig, SourceConfig
 from llm_work.ollama import GenerationResult
@@ -100,33 +101,28 @@ def _encode_job() -> dict:
 
 
 def _transported_job() -> dict:
-    local = _encode_job()
-    return {
-        key: local[key]
-        for key in (
-            "protocol_version",
-            "job_id",
-            "interpreter_id",
-            "subject_id",
-            "task",
-            "contract_version",
-            "causal_seq",
-            "trigger",
-            "llm_instruction",
-        )
-    }
+    return request_from_job(_encode_job(), causal_seq=4)
 
 
-def test_causal_motor_authors_the_complete_language_instruction():
+def test_causal_motor_authors_the_language_instruction_and_selects_schema_contract():
     request = _encode_job()
     instruction = request["llm_instruction"]
 
-    assert instruction["schema"]["required"] == ["text"]
+    assert instruction["schema_name"] == "encode_message"
     assert instruction["temperature"] == 0.55
     assert "causal_frame" in instruction["prompt"]
     assert "current_state" in instruction["prompt"]
     assert "Comment vas-tu ?" in instruction["prompt"]
     assert "ne doit pas sortir" not in instruction["prompt"]
+
+
+def test_la_poste_expands_motor_schema_choice_before_llm_work():
+    request = _transported_job()
+    instruction = request["llm_instruction"]
+
+    assert "schema_name" not in instruction
+    assert instruction["schema"]["required"] == ["text"]
+    assert instruction["temperature"] == 0.55
 
 
 def test_llm_work_executes_exact_motor_instruction_without_rewriting_or_parameter_choice():
