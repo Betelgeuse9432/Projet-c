@@ -7,7 +7,6 @@ from codec_protocol.version import PROTOCOL_VERSION
 
 from .config import EngineConfig
 from .ollama import GenerationResult
-from .schemas import schema_for, validate_output
 from .worker import LanguageClient, iso_now
 
 
@@ -20,9 +19,9 @@ class ProcessedCodecMessage:
 class PosteCodecProcessor:
     """Exécuteur LLM stateless.
 
-    llm_work ne construit aucune instruction, n'interprète aucune intention et n'applique aucune
-    règle comportementale. Il vérifie l'enveloppe technique, exécute ``llm_instruction`` avec le
-    client LLM, valide la forme de sortie demandée et renvoie le résultat au demandeur.
+    llm_work ne construit aucune instruction, n'interprète aucune intention, ne choisit aucun
+    schéma et n'applique aucune règle comportementale. Il vérifie seulement l'enveloppe technique,
+    exécute ``llm_instruction`` avec le client LLM et renvoie l'objet produit au demandeur.
     """
 
     def __init__(self, config: EngineConfig, client: LanguageClient) -> None:
@@ -71,17 +70,14 @@ class PosteCodecProcessor:
         instruction = request["llm_instruction"]
         if not isinstance(instruction, dict):
             raise ValueError("llm_instruction doit être un objet.")
-        if set(instruction) - {"system", "prompt", "schema_name", "temperature"}:
-            raise ValueError("llm_instruction contient des champs non supportés.")
+        if set(instruction) != {"system", "prompt", "schema", "temperature"}:
+            raise ValueError("llm_instruction doit définir exactement system, prompt, schema et temperature.")
         if not str(instruction.get("system", "")).strip():
             raise ValueError("llm_instruction.system est requis.")
         if not str(instruction.get("prompt", "")).strip():
             raise ValueError("llm_instruction.prompt est requis.")
-        schema_name = str(instruction.get("schema_name", "")).strip()
-        if schema_name not in {"decode_message", "encode_message"}:
-            raise ValueError("llm_instruction.schema_name inconnu.")
-        if schema_name != str(request["task"]):
-            raise ValueError("Le schéma demandé ne correspond pas au job.")
+        if not isinstance(instruction.get("schema"), dict) or not instruction["schema"]:
+            raise ValueError("llm_instruction.schema doit être un schéma JSON non vide.")
         temperature = instruction.get("temperature")
         if not isinstance(temperature, (int, float)) or not 0.0 <= float(temperature) <= 2.0:
             raise ValueError("llm_instruction.temperature invalide.")
@@ -92,7 +88,7 @@ class PosteCodecProcessor:
             "task": task,
             "system": str(instruction["system"]),
             "prompt": str(instruction["prompt"]),
-            "schema": schema_for(str(instruction["schema_name"])),
+            "schema": dict(instruction["schema"]),
         }
         try:
             return self.client.generate(
@@ -100,8 +96,8 @@ class PosteCodecProcessor:
                 temperature=float(instruction["temperature"]),
             )
         except TypeError as error:
-            # Compatibilité temporaire des faux clients et du chemin mailbox historique. Le vrai
-            # client Ollama accepte la température imposée par le job du moteur causal.
+            # Compatibilité temporaire des faux clients historiques. Le vrai client Ollama accepte
+            # les paramètres complets fournis par le moteur causal.
             if "temperature" not in str(error):
                 raise
             return self.client.generate(**kwargs)
@@ -117,7 +113,9 @@ class PosteCodecProcessor:
             )
 
         generation = self._generate(task=task, instruction=instruction)
-        output = validate_output(task, generation.output)
+        output = generation.output
+        if not isinstance(output, dict):
+            raise ValueError("Le LLM doit renvoyer un objet JSON.")
 
         reply = {
             "protocol_version": request["protocol_version"],
