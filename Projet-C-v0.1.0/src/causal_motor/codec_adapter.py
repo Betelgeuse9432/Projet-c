@@ -74,7 +74,7 @@ class CodecAdapter:
                 "recipient_id": self.config.subject_id,
                 "agent_display_name": self.config.display_name,
                 "dialogue_context": dialogue_context,
-                "dialogue_context_role": "nora_internal_only",
+                "dialogue_context_role": "read_only_disambiguation",
             }
             if self_observation:
                 context.update({
