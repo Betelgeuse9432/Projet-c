@@ -13,10 +13,8 @@ from causal_motor.models import utc_now
 from codec_protocol.poste import (
     CONTENT_CAUSAL_CODEC_REPLY,
     CONTENT_CAUSAL_CODEC_REQUEST,
-    CONTENT_CAUSAL_STIMULUS,
     CONTENT_HUMAN_LANGUAGE,
     LLM_WORK_ID,
-    codec_reply_from_decoded_job,
     dumps_payload,
     loads_payload,
     request_from_job,
@@ -38,10 +36,9 @@ from .runtime import ProjectRuntime, build_runtime
 class EntityLifeLoop:
     """Vie causale continue d'une entité.
 
-    L'entité vit en continu. La Poste ne déclenche pas une réaction : elle dépose des causes
-    externes dans l'inbox. Le texte humain brut n'entre plus directement dans le moteur actif ;
-    llm_work le traduit d'abord en ``causal_stimulus`` et les intentions sortantes traversent le
-    chemin inverse sous forme ``causal_codec_request``.
+    Les messages humains arrivent d'abord à l'entité. Le moteur causal décide et construit ensuite
+    le job LLM complet qu'il envoie à llm_work via La Poste. llm_work n'intercepte jamais le texte
+    humain de sa propre initiative.
     """
 
     def __init__(
@@ -131,7 +128,7 @@ class EntityLifeLoop:
         return f"msg_codec_request_{str(job_id)}"
 
     def _publish_codec_jobs(self, now) -> list[str]:
-        """Publie les jobs DB de l'entité comme enveloppes causales persistantes La Poste."""
+        """Publie les instructions LLM créées par le moteur causal."""
         published: list[str] = []
         for job in self.entity.engine.storage.jobs(("pending", "exported")):
             message_id = self._codec_request_message_id(job.job_id)
@@ -193,32 +190,24 @@ class EntityLifeLoop:
     def _flush_outputs(self, now) -> None:
         self._publish_codec_jobs(now)
         self._route_entity_outbound(now)
-        # Un encode appliqué peut créer l'observation de sa propre phrase : même chemin causal.
         self._publish_codec_jobs(now)
 
     def _reconcile_startup(self) -> None:
         now = utc_now()
-        # Réponses/stimuli techniques durablement présents mais dont le toc toc a été perdu.
         for envelope in self.runtime.router.pending_messages({self.entity_id}):
             if (
                 self.entity_id in envelope.recipient_ids
-                and envelope.content_type in {CONTENT_CAUSAL_STIMULUS, CONTENT_CAUSAL_CODEC_REPLY}
+                and envelope.content_type in {CONTENT_HUMAN_LANGUAGE, CONTENT_CAUSAL_CODEC_REPLY}
             ):
                 self._defer_message(envelope.message_id)
-        # Jobs causaux créés pendant que llm_work ou La Poste étaient indisponibles.
         self._flush_outputs(now)
 
     def _handle_poste_event(self, event: PosteEvent, now) -> None:
         if event.event_type != "message_available":
             return
         message_id = str(event.payload.get("message_id", "")).strip()
-        if not message_id:
-            return
-        # Les messages human_language réveillent également leur destinataire logique, mais le
-        # moteur ne les consomme plus directement. llm_work publiera le causal_stimulus associé.
-        if str(event.payload.get("content_type", "")) == CONTENT_HUMAN_LANGUAGE:
-            return
-        self._defer_message(message_id)
+        if message_id:
+            self._defer_message(message_id)
 
     def _drain_external_causes(self, now) -> None:
         while True:
@@ -238,55 +227,12 @@ class EntityLifeLoop:
                 result=result,
             )
 
-    def _integrate_causal_stimulus(self, envelope: MessageEnvelope, now) -> dict[str, Any]:
-        payload = loads_payload(envelope.content)
-        source_raw = payload.get("source_envelope")
-        decoded = payload.get("decoded")
-        if not isinstance(source_raw, dict) or not isinstance(decoded, dict):
-            raise ValueError("causal_stimulus incomplet.")
-        source = MessageEnvelope.from_dict(source_raw)
-        if str(payload.get("source_message_id", "")) != source.message_id:
-            raise ValueError("causal_stimulus incohérent avec son message source.")
-        if self.entity_id not in source.recipient_ids:
-            raise PermissionError("Le message source ne vise pas cette entité.")
-
-        delivery = self.runtime.scheduler.dispatch_to(source, self.entity_id, now)
-        if delivery is not None and delivery.get("status") != "delivered":
-            raise RuntimeError(str(delivery.get("error") or "Échec d'intégration du message source."))
-        if delivery is None:
-            causal_result = self.entity.engine.storage.inbound_delivery_result(
-                source.message_id,
-                self.entity_id,
-            )
-            if causal_result is None:
-                raise RuntimeError("Message source non livrable et sans résultat causal mémorisé.")
-        else:
-            causal_result = delivery
-
-        job_id = str(causal_result.get("llm_job_id", ""))
-        job = self.entity.engine.storage.job(job_id)
-        if job is None:
-            raise RuntimeError("Job decode local introuvable après intégration du stimulus.")
-        local_reply = codec_reply_from_decoded_job(
-            {**job.request, "causal_seq": job.causal_seq},
-            decoded,
-        )
-        applied = self.entity.engine.process_codec_reply(local_reply, now)
-        result = {
-            "transport": "la_poste",
-            "source_message_id": source.message_id,
-            "decode_job_id": job_id,
-            "application": applied,
-        }
-        self._mark_technical_delivered(envelope, now, result)
-        return result
-
     def _integrate_codec_reply(self, envelope: MessageEnvelope, now) -> dict[str, Any]:
         if not self.runtime.router.verify_delivery(envelope, self.entity_id):
-            raise PermissionError("Réponse codec rejetée par la preuve de routage La Poste.")
+            raise PermissionError("Réponse LLM rejetée par la preuve de routage La Poste.")
         reply = loads_payload(envelope.content)
         if str(reply.get("subject_id", "")) != self.entity_id:
-            raise PermissionError("Réponse codec destinée à une autre entité.")
+            raise PermissionError("Réponse LLM destinée à une autre entité.")
         applied = self.entity.engine.process_codec_reply(reply, now)
         result = {
             "transport": "la_poste",
@@ -297,7 +243,6 @@ class EntityLifeLoop:
         return result
 
     def _process_pending_codec_replies(self, now) -> bool:
-        """Les réponses codec ont priorité : elles peuvent libérer la tête causale courante."""
         progressed = False
         count = len(self._deferred_messages)
         for _ in range(count):
@@ -315,20 +260,33 @@ class EntityLifeLoop:
                 progressed = True
                 self._flush_outputs(now)
                 continue
-            if envelope.content_type in {CONTENT_CAUSAL_STIMULUS}:
+            if envelope.content_type == CONTENT_HUMAN_LANGUAGE:
                 self._deferred_messages.append(message_id)
                 continue
-            # Le texte humain brut et les protocoles inconnus ne sont pas des causes déjà décodées.
             self._discard_deferred(message_id)
         return progressed
+
+    def _accept_human_message(self, envelope: MessageEnvelope, now) -> dict[str, Any]:
+        delivery = self.runtime.scheduler.dispatch_to(envelope, self.entity_id, now)
+        if delivery is not None:
+            if delivery.get("status") != "delivered":
+                raise RuntimeError(str(delivery.get("error") or "Échec de réception du message humain."))
+            return delivery
+        cached = self.entity.engine.storage.inbound_delivery_result(
+            envelope.message_id,
+            self.entity_id,
+        )
+        if cached is None:
+            raise RuntimeError("Message humain sans livraison ni résultat causal mémorisé.")
+        return cached
 
     def _integrate_deferred_messages(self, now) -> None:
         self._process_pending_codec_replies(now)
         if self.entity.engine.storage.has_open_llm_jobs():
             return
 
-        # Une seule nouvelle cause externe peut ouvrir une tête codec. Les suivantes restent dans
-        # l'inbox jusqu'à ce que cette séquence causale soit terminée.
+        # Une seule cause externe à la fois peut ouvrir une tête LLM. Nora reçoit d'abord le
+        # message humain, construit elle-même l'instruction de décodage, puis l'envoie à llm_work.
         count = len(self._deferred_messages)
         for _ in range(count):
             message_id = self._deferred_messages.popleft()
@@ -339,11 +297,11 @@ class EntityLifeLoop:
             if self.entity_id not in self.runtime.router.pending_recipients(message_id):
                 self._discard_deferred(message_id)
                 continue
-            if envelope.content_type != CONTENT_CAUSAL_STIMULUS:
+            if envelope.content_type != CONTENT_HUMAN_LANGUAGE:
                 self._discard_deferred(message_id)
                 continue
 
-            self._integrate_causal_stimulus(envelope, now)
+            self._accept_human_message(envelope, now)
             self._discard_deferred(message_id)
             self._flush_outputs(now)
             return
@@ -357,7 +315,6 @@ class EntityLifeLoop:
             self.entity.engine.tick(now)
 
         self._flush_outputs(now)
-        # Un codec reply traité ci-dessus peut avoir libéré la tête causale.
         self._integrate_deferred_messages(now)
 
     def _live(self) -> None:
@@ -459,7 +416,7 @@ def main() -> int:
     host.start()
     print("Entités Projet C actives :")
     print(json.dumps(host.status(), ensure_ascii=False, indent=2))
-    print("Les entités vivent en continu ; La Poste leur livre des causes déjà traduites par protocole.")
+    print("Les entités vivent en continu et commandent explicitement leurs jobs LLM via La Poste.")
     print("Ctrl+C pour arrêter.\n")
 
     blocker = Event()
