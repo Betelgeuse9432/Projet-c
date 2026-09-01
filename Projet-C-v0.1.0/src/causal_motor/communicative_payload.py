@@ -24,7 +24,6 @@ _SOURCE_BASIS_KEYS = {
     "external_knowledge": "external_knowledge",
     "action_result": "action_result",
 }
-_CONTEXTUAL_RELATIONS = {"continuation", "follow_up", "reaction", "correction", "clarification"}
 
 
 def evaluation_target(
@@ -35,15 +34,18 @@ def evaluation_target(
     for question in decoded.get("questions", []):
         if not isinstance(question, dict) or str(question.get("domain", "")) != "evaluation":
             continue
+        aspect = str(question.get("aspect", "")).strip().casefold()
+        if aspect in {"sender", "user", "interlocutor", "interlocuteur", actor_id.casefold()}:
+            return actor_id
+        if aspect in {"self", "assistant", "entity", "entite", "entité", entity_id.casefold()}:
+            return "self"
+        if aspect in {"previous_topic", "previous_turn", "previous_answer"}:
+            return "previous_topic"
         target = str(question.get("target", "")).strip().casefold()
         if target in {"sender", "user", "interlocutor", "interlocuteur", actor_id.casefold()}:
             return actor_id
-        if target in {"assistant", "self", "entity", "entite", "entité", entity_id.casefold()}:
-            return "self"
     relation = decoded.get("dialogue_relation", {})
-    if isinstance(relation, dict) and str(relation.get("target_turn", "")) in {
-        "previous_assistant", "recent_context",
-    }:
+    if isinstance(relation, dict) and str(relation.get("target_turn", "")) == "previous_assistant":
         return "previous_topic"
     self_ref = axis(decoded, "intent.self_reference")
     other_ref = axis(decoded, "intent.other_reference")
@@ -90,18 +92,18 @@ def choose_speech_act(
     thanks = axis(decoded, "act.thanks")
     if action_kind == "acknowledge" or intent_vector.get("acknowledge", 0.0) >= 0.4:
         if greeting >= max(reaction, thanks, 0.35):
-            return "greet"
+            return "social_contact"
         if thanks >= max(greeting, reaction, 0.35):
-            return "respond_to_thanks"
+            return "acknowledge"
         if reaction >= 0.35:
-            return "social_reaction"
+            return "acknowledge"
         if decoded.get("questions"):
             return "explain" if intent_vector.get("explain", 0.0) > intent_vector.get("answer", 0.0) else "answer"
         return "acknowledge"
     if decoded.get("questions"):
         return "explain" if intent_vector.get("explain", 0.0) > intent_vector.get("answer", 0.0) else "answer"
     if intent_vector.get("social_contact", 0.0) >= 0.45:
-        return "social_reaction"
+        return "social_contact"
     return "communicate"
 
 
@@ -118,16 +120,51 @@ def _surface_free_intent(intent: dict[str, Any]) -> dict[str, Any]:
     return compact
 
 
-def _context_resolution(
-    decoded: dict[str, Any], recent_decisions: list[dict[str, Any]]
-) -> dict[str, Any]:
+def _requires_previous_intent(decoded: dict[str, Any]) -> bool:
+    """Détermine si le sens courant dépend réellement du contenu du tour précédent.
+
+    Être dans la même conversation ne suffit pas. Une nouvelle question explicite reste un nouveau
+    sujet causal même si le décodeur la marque vaguement comme continuation.
+    """
     relation = decoded.get("dialogue_relation", {})
     relation = dict(relation) if isinstance(relation, dict) else {}
     relation_type = str(relation.get("type", ""))
     target_turn = str(relation.get("target_turn", "none"))
-    required = relation_type in _CONTEXTUAL_RELATIONS or target_turn in {
-        "previous_assistant", "recent_context",
-    }
+    if relation_type in {"correction", "clarification"} and target_turn == "previous_assistant":
+        return True
+
+    for reference in decoded.get("references", []):
+        if not isinstance(reference, dict):
+            continue
+        if str(reference.get("type", "")) in {"pronoun", "demonstrative", "ellipsis"} and (
+            bool(reference.get("ambiguous")) or not str(reference.get("resolved_to", "")).strip()
+        ):
+            return True
+
+    for question in decoded.get("questions", []):
+        if not isinstance(question, dict):
+            continue
+        domain = str(question.get("domain", ""))
+        aspect = str(question.get("aspect", "")).casefold()
+        if domain in {"other", "conversation", "answer_relevance"} and any(
+            marker in aspect for marker in ("previous", "continu", "earlier", "prior")
+        ):
+            return True
+        if domain == "motivation" and any(
+            marker in aspect for marker in ("previous", "reason_for", "prior")
+        ):
+            return True
+        if domain == "evaluation" and aspect in {"previous_topic", "previous_turn", "previous_answer"}:
+            return True
+
+    # Une pure ellipse peut n'avoir aucune question structurée mais viser explicitement le tour précédent.
+    return not decoded.get("questions") and relation_type == "follow_up" and target_turn == "previous_assistant"
+
+
+def _context_resolution(
+    decoded: dict[str, Any], recent_decisions: list[dict[str, Any]]
+) -> dict[str, Any]:
+    required = _requires_previous_intent(decoded)
     result: dict[str, Any] = {
         "required": required,
         "status": "not_required" if not required else "missing_active_context",
@@ -135,7 +172,7 @@ def _context_resolution(
     }
     if not required:
         return result
-    if target_turn in {"previous_assistant", "recent_context", "unspecified"} and recent_decisions:
+    if recent_decisions:
         previous = recent_decisions[-1]
         intent = previous.get("communicative_intent", {})
         if isinstance(intent, dict) and intent:
@@ -199,27 +236,18 @@ def build_communicative_payload(
     recent_decisions: list[dict[str, Any]],
     performance: bool,
 ) -> dict[str, Any]:
-    """Construit une spécification d'expression sans produire de langage humain.
-
-    Le nom ``communicative_payload`` est conservé provisoirement pour compatibilité interne. Son
-    contenu n'est plus un brouillon de réponse : aucune proposition française, aucun fallback et
-    aucune ancienne phrase ne sont générés ici.
-    """
+    """Construit une spécification d'expression sans produire de langage humain."""
     selected = _selected_sources(basis, selected_sources)
+    context_resolution = _context_resolution(decoded, recent_decisions)
     relation = decoded.get("dialogue_relation", {})
     relation = dict(relation) if isinstance(relation, dict) else {}
     relation_type = str(relation.get("type", ""))
-    target_turn = str(relation.get("target_turn", "none"))
-    contextual = bool(recent_decisions) and (
-        relation_type in _CONTEXTUAL_RELATIONS
-        or target_turn in {"previous_assistant", "recent_context"}
-    )
     if relation_type == "correction" or intent_vector.get("correct", 0.0) >= 0.45:
         relation_to_previous = "repair_previous_answer"
-    elif contextual:
-        relation_to_previous = "continue_active_context"
+    elif context_resolution["required"]:
+        relation_to_previous = "expand_previous_answer"
     else:
-        relation_to_previous = "current_turn"
+        relation_to_previous = "new_turn"
 
     speech_act = choose_speech_act(decoded, intent_vector, action_kind, basis, performance)
     content_goals = [
@@ -231,31 +259,45 @@ def build_communicative_payload(
         for source in selected
         if source in _SOURCE_BASIS_KEYS
     ]
-    return {
-        "version": "2.0",
-        "speech_act": speech_act,
-        "recipient": actor_id,
-        "selected_sources": selected,
-        "content_goals": content_goals,
-        "response_targets": _response_targets(decoded, recent_decisions),
-        "relation_to_previous_turn": relation_to_previous,
-        "required_novelty": 0.72 if contextual else 0.25,
-        "evaluation": {
-            "target": evaluation_target(
+    topic = selected[0] if selected else (
+        str(decoded.get("questions", [{}])[0].get("domain", ""))
+        if decoded.get("questions") and isinstance(decoded.get("questions")[0], dict)
+        else "conversation"
+    )
+    evaluation_state = basis.get("evaluation_state") if isinstance(basis.get("evaluation_state"), dict) else {}
+    evaluation = None
+    if "evaluation" in selected:
+        target = str(evaluation_state.get("target", "")).strip()
+        evaluation = {
+            "target": target or evaluation_target(
                 decoded,
                 actor_id,
                 entity_id=str((basis.get("identity") or {}).get("subject_id", "self")),
                 display_name=str((basis.get("identity") or {}).get("display_name", "self")),
             )
         }
-        if "evaluation" in selected
-        else None,
+
+    targets = _response_targets(decoded, recent_decisions)
+    targets["context_resolution"] = context_resolution
+    return {
+        "version": "2.0",
+        "speech_act": speech_act,
+        "topic": topic,
+        "recipient": actor_id,
+        "selected_sources": selected,
+        "content_goals": content_goals,
+        "response_targets": targets,
+        "relation_to_previous_turn": relation_to_previous,
+        "required_novelty": 0.78 if context_resolution["required"] else 0.25,
+        "evaluation": evaluation,
         "constraints": {
             "ground_only_in_selected_sources": True,
             "do_not_invent_facts_preferences_memories_or_relationships": True,
             "do_not_recite_internal_variable_names": True,
             "do_not_copy_interlocutor_as_own_statement": True,
         },
+        # Champs historiques gardés vides pour ne pas casser immédiatement les lecteurs de structure.
+        # Ils ne sont jamais une surface à réaliser.
         "propositions": [],
         "forbidden_proposition_ids": [],
     }
