@@ -20,7 +20,6 @@ from .config import EngineConfig
 from .ollama import OllamaClient, OllamaError
 from .poste_processor import PosteCodecProcessor
 from .service import EventDrivenLLMService
-from .worker import SharedLLMWorker
 
 
 def dump(value: Any) -> None:
@@ -30,7 +29,7 @@ def dump(value: Any) -> None:
 def parser() -> argparse.ArgumentParser:
     result = argparse.ArgumentParser(
         prog="project-c-llm",
-        description="Codec LLM partagé de Projet C — adaptateur Ollama",
+        description="Exécuteur LLM partagé de Projet C — adaptateur Ollama",
     )
     result.add_argument("--config", type=Path, default=Path("config/llm_work.json"))
     result.add_argument(
@@ -40,10 +39,9 @@ def parser() -> argparse.ArgumentParser:
         help="Configuration du broker événementiel de La Poste.",
     )
     commands = result.add_subparsers(dest="command", required=True)
-    commands.add_parser("init", help="Créer la configuration du moteur")
+    commands.add_parser("init", help="Créer la configuration de l'exécuteur")
     commands.add_parser("check", help="Vérifier Ollama et le modèle configuré")
-    commands.add_parser("once", help="Traiter une seule passe de réconciliation legacy")
-    run = commands.add_parser("run", help="Attendre les enveloppes linguistiques de La Poste")
+    run = commands.add_parser("run", help="Attendre les jobs LLM envoyés par La Poste")
     run.add_argument(
         "--cycles",
         type=int,
@@ -87,12 +85,6 @@ def main() -> int:
             "installed_models": models,
         })
         return 0 if installed else 3
-    if args.command == "once":
-        # Compatibilité explicite : la commande de maintenance historique lit encore les anciennes
-        # mailboxes. Le service ``run`` ci-dessous n'en dépend plus du tout.
-        worker = SharedLLMWorker(config, config_path, client)
-        dump(worker.process_cycle())
-        return 0
     if args.command == "run":
         poste_path = args.la_poste_config.resolve()
         poste_config = LaPosteConfig.load(poste_path)
@@ -126,15 +118,15 @@ def main() -> int:
         )
 
         print(
-            f"Codec LLM actif — modèle={config.model}, sources={len(config.sources)}. "
-            "Transport causal via La Poste ; attente événementielle, Ctrl+C pour arrêter.",
+            f"Exécuteur LLM actif — modèle={config.model}, sources={len(config.sources)}. "
+            "Jobs instruits par le moteur causal via La Poste ; Ctrl+C pour arrêter.",
             flush=True,
         )
 
         try:
             service.run_forever(max_wakeups=args.cycles)
         except KeyboardInterrupt:
-            print("Service LLM arrêté proprement.")
+            print("Exécuteur LLM arrêté proprement.")
         finally:
             service.stop()
         return 0
