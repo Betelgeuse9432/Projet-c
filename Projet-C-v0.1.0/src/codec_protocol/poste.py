@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 import json
+from copy import deepcopy
 from typing import Any
 
 from .compact import compact_answer_basis, compact_semantic_frame
+from .llm_schemas import schema_for
 from .output_intent import compact_output_intent_vector
 
 LLM_WORK_ID = "llm_work"
@@ -151,6 +153,26 @@ def causal_frame_from_intent(intent: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _transport_llm_instruction(instruction: dict[str, Any]) -> dict[str, Any]:
+    expected = {"system", "prompt", "schema_name", "temperature"}
+    if set(instruction) != expected:
+        raise ValueError(
+            "llm_instruction locale doit définir exactement system, prompt, schema_name et temperature."
+        )
+    schema_name = str(instruction.get("schema_name", "")).strip()
+    if not schema_name:
+        raise ValueError("llm_instruction.schema_name est requis.")
+    temperature = instruction.get("temperature")
+    if not isinstance(temperature, (int, float)):
+        raise ValueError("llm_instruction.temperature doit être numérique.")
+    return {
+        "system": str(instruction.get("system", "")),
+        "prompt": str(instruction.get("prompt", "")),
+        "schema": deepcopy(schema_for(schema_name)),
+        "temperature": float(temperature),
+    }
+
+
 def request_from_job(request: dict[str, Any], *, causal_seq: int) -> dict[str, Any]:
     task = str(request.get("task", ""))
     if task not in {"decode_message", "encode_message"}:
@@ -171,7 +193,7 @@ def request_from_job(request: dict[str, Any], *, causal_seq: int) -> dict[str, A
         "snapshot_revision": int(request.get("snapshot_revision", 0) or 0),
         "causal_seq": int(causal_seq),
         "trigger": _compact_trigger(trigger, include_text=False),
-        "llm_instruction": dict(instruction),
+        "llm_instruction": _transport_llm_instruction(instruction),
     }
 
 
