@@ -166,3 +166,56 @@ def test_unchanged_self_correction_is_structurally_blocked():
 
     assert violations
     assert "unchanged_surface" in violations[0]
+
+
+def test_answer_that_only_echoes_current_stimulus_is_blocked_before_publication():
+    frame = _frame(
+        speech_plan={"act": "answer", "response_relation": "response_to_external_stimulus"},
+        stimulus_semantics={"literal_summary": "Bonjour Nora, comment vas-tu ?"},
+    )
+
+    violations = PosteCodecProcessor._causal_blocking_violations(
+        frame,
+        {"text": "Bonjour Nora, comment vas tu ?"},
+        subject_id="nora",
+    )
+
+    assert any("answer_echoes_stimulus" in value for value in violations)
+
+
+def test_nora_cannot_address_herself_as_the_current_recipient():
+    frame = _frame(recipient="horizon")
+
+    violations = PosteCodecProcessor._causal_blocking_violations(
+        frame,
+        {"text": "Bonjour Nora, je vais plutôt bien."},
+        subject_id="nora",
+    )
+
+    assert any("speaker_addressed_as_recipient" in value for value in violations)
+
+
+def test_general_state_prompt_requires_human_scale_synthesis():
+    frame = _frame(
+        selected_sources=["current_state"],
+        state_basis={"current_state": {"valence": 0.1, "tension": 0.4, "engagement": 0.8}},
+        stimulus_semantics={
+            "literal_summary": "Comment vas-tu ?",
+            "questions": [{
+                "type": "state_query",
+                "target": "nora",
+                "domain": "state",
+                "aspect": "overall_state",
+                "answer_form": "description",
+            }],
+        },
+    )
+
+    _, prompt = build_prompt(_request(frame))
+    lowered = prompt.casefold()
+
+    assert "état général" in lowered
+    assert "appréciation humaine globale" in lowered
+    assert "ne déroule pas successivement" in lowered
+    assert "le locuteur est nora" in lowered
+    assert "l'interlocuteur est horizon" in lowered
