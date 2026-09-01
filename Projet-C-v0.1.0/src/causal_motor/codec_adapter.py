@@ -8,16 +8,17 @@ from codec_protocol import blocking_expression_violations, expression_violations
 
 from .entity_config import EntityConfig
 from .codec_contracts import ContractRegistry
+from .llm_instruction import build_llm_instruction
 from .models import iso
 from .semantics import expression_projection, semantic_projection
 
 
 class CodecAdapter:
-    """Construit et valide les jobs linguistiques d'une entité causale.
+    """Construit les jobs LLM d'une entité causale et valide leurs réponses.
 
-    Le champ local `context` reste un instantané d'audit appartenant à Nora et aux outils de
-    compatibilité historiques. Le sérialiseur La Poste l'élimine intégralement : llm_work ne reçoit
-    jamais ce contexte et ses prompts ne le consultent pas.
+    Le moteur causal est propriétaire de l'instruction envoyée au LLM. llm_work ne reçoit donc
+    jamais un besoin abstrait à interpréter : il reçoit un ``llm_instruction`` déjà complet et se
+    contente de l'exécuter.
     """
 
     def __init__(self, config: EntityConfig, storage, state_engine, contracts: ContractRegistry):
@@ -74,7 +75,7 @@ class CodecAdapter:
                 "recipient_id": self.config.subject_id,
                 "agent_display_name": self.config.display_name,
                 "dialogue_context": dialogue_context,
-                "dialogue_context_role": "read_only_disambiguation",
+                "dialogue_context_role": "nora_internal_only",
             }
             if self_observation:
                 context.update({
@@ -112,7 +113,7 @@ class CodecAdapter:
             "decision": decision,
             "context": context,
             "constraints": {
-                "llm_role": "language_codec_only",
+                "llm_role": "execution_only",
                 "llm_may_appraise": False,
                 "llm_may_mutate_state": False,
                 "llm_may_choose_memory": False,
@@ -123,6 +124,7 @@ class CodecAdapter:
                 "memory_query_ignored": bool(memory_query),
             },
         }
+        request["llm_instruction"] = build_llm_instruction(request)
         self.storage.queue_job(job_id, task, revision, request, now)
         return request
 
