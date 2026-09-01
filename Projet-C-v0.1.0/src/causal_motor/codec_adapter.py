@@ -4,21 +4,19 @@ import uuid
 from datetime import datetime
 from typing import Any
 
-from codec_protocol import blocking_expression_violations, expression_violations
-
 from .entity_config import EntityConfig
 from .codec_contracts import ContractRegistry
 from .llm_instruction import build_llm_instruction
 from .models import iso
-from .semantics import expression_projection, semantic_projection
+from .semantics import semantic_projection
 
 
 class CodecAdapter:
     """Construit les jobs LLM d'une entité causale et valide leurs réponses.
 
-    Le moteur causal est propriétaire de l'instruction envoyée au LLM. llm_work ne reçoit donc
-    jamais un besoin abstrait à interpréter : il reçoit un ``llm_instruction`` déjà complet et se
-    contente de l'exécuter.
+    Le moteur causal est propriétaire de l'instruction envoyée au LLM. Un job linguistique ne
+    contient donc pas de contexte conversationnel caché : seulement le stimulus ou l'intention du
+    tour courant, plus l'instruction complète construite par le moteur.
     """
 
     def __init__(self, config: EntityConfig, storage, state_engine, contracts: ContractRegistry):
@@ -44,59 +42,10 @@ class CodecAdapter:
         memory_query: str = "",
         decision: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
-        contract = self.contracts.contract(task)
-        actor_id = str(trigger.get("actor_id", self.config.human_id))
-        channel_id = str(trigger.get("channel_id", f"private:{self.config.human_id}:{self.config.subject_id}"))
-        visibility = str(trigger.get("visibility", "private"))
-
-        if task == "decode_message":
-            self_observation = str(trigger.get("event_type", "")) == "self_utterance_observation"
-            before_event_id = trigger.get("event_id")
-            raw_dialogue = [] if self_observation else self.storage.recent_dialogue(
-                actor_id,
-                limit=self.config.dialogue_context_limit,
-                before_event_id=int(before_event_id) if before_event_id is not None else None,
-                channel_id=channel_id,
-            )
-            dialogue_context = [
-                {
-                    "speaker": str(item.get("speaker", "")),
-                    "text": str(item.get("text", ""))[:800],
-                    "occurred_at": str(item.get("occurred_at", "")),
-                }
-                for item in raw_dialogue
-                if isinstance(item, dict) and str(item.get("text", "")).strip()
-            ]
-            context = {
-                "channel": channel_id,
-                "visibility": visibility,
-                "language": "fr",
-                "sender_id": actor_id,
-                "recipient_id": self.config.subject_id,
-                "agent_display_name": self.config.display_name,
-                "dialogue_context": dialogue_context,
-                "dialogue_context_role": "read_only_disambiguation",
-            }
-            if self_observation:
-                context.update({
-                    "perception_role": "self_utterance_observation",
-                    "original_recipient_id": str(trigger.get("original_recipient_id", "")),
-                    "requires_response": False,
-                })
-        elif task == "encode_message":
-            projection = self.projection(actor_id)
-            context = {
-                "channel": channel_id,
-                "visibility": visibility,
-                "language": "fr",
-                "sender_id": self.config.subject_id,
-                "recipient_id": actor_id,
-                "agent_display_name": self.config.display_name,
-                "communication_style": expression_projection(projection),
-            }
-        else:
+        if task not in {"decode_message", "encode_message"}:
             raise ValueError(f"Le LLM ne peut recevoir qu'une tâche de communication : {task}")
 
+        contract = self.contracts.contract(task)
         revision = self.storage.state_revision()
         job_id = f"job_{uuid.uuid4().hex}"
         request = {
@@ -111,16 +60,10 @@ class CodecAdapter:
             "contract": contract,
             "trigger": trigger,
             "decision": decision,
-            "context": context,
             "constraints": {
-                "llm_role": "language_codec_only",
-                "llm_may_appraise": False,
-                "llm_may_mutate_state": False,
-                "llm_may_choose_memory": False,
-                "llm_may_decide": False,
-                "llm_may_execute_actions": False,
+                "instruction_owner": "causal_motor",
+                "llm_role": "execution_only",
                 "llm_has_conversation_memory": False,
-                "language": "fr",
                 "memory_query_ignored": bool(memory_query),
             },
         }
@@ -142,15 +85,4 @@ class CodecAdapter:
             interpreter_id=self.config.interpreter_id,
             subject_id=self.config.subject_id,
         )
-        if job.task == "encode_message":
-            metadata = reply.get("engine_metadata", {}) if isinstance(reply.get("engine_metadata"), dict) else {}
-            transported_by_poste = str(metadata.get("transport", "")) == "la_poste"
-            if not transported_by_poste:
-                violations = expression_violations(job.request, output)
-                blocking = blocking_expression_violations(violations)
-                if blocking:
-                    raise ValueError(
-                        "Réponse LLM rejetée : violation du paquet communicatif : "
-                        + "; ".join(blocking)
-                    )
         return job.task, output
