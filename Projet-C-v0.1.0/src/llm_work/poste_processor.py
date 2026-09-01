@@ -87,23 +87,36 @@ class PosteCodecProcessor:
             raise ValueError("llm_instruction.temperature invalide.")
         return request
 
+    def _generate(self, *, task: str, instruction: dict[str, Any]) -> GenerationResult:
+        kwargs = {
+            "task": task,
+            "system": str(instruction["system"]),
+            "prompt": str(instruction["prompt"]),
+            "schema": schema_for(str(instruction["schema_name"])),
+        }
+        try:
+            return self.client.generate(
+                **kwargs,
+                temperature=float(instruction["temperature"]),
+            )
+        except TypeError as error:
+            # Compatibilité temporaire des faux clients et du chemin mailbox historique. Le vrai
+            # client Ollama accepte la température imposée par le job du moteur causal.
+            if "temperature" not in str(error):
+                raise
+            return self.client.generate(**kwargs)
+
     def process(self, raw_request: dict[str, Any]) -> ProcessedCodecMessage:
         request = self._validate_request(raw_request)
         task = str(request["task"])
         instruction = request["llm_instruction"]
-        system = str(instruction["system"])
         prompt = str(instruction["prompt"])
         if len(prompt) > self.config.max_prompt_characters:
             raise ValueError(
                 f"Prompt trop long : {len(prompt)} caractères, maximum {self.config.max_prompt_characters}."
             )
 
-        generation: GenerationResult = self.client.generate(
-            task=task,
-            system=system,
-            prompt=prompt,
-            schema=schema_for(str(instruction["schema_name"])),
-        )
+        generation = self._generate(task=task, instruction=instruction)
         output = validate_output(task, generation.output)
 
         reply = {
@@ -138,6 +151,7 @@ class PosteCodecProcessor:
             "prompt_characters": len(prompt),
             "transport": "la_poste",
             "instruction_owner": "causal_motor",
+            "temperature": float(instruction["temperature"]),
             "source_message_id": str(
                 trigger.get("source_message_id") or trigger.get("message_id") or ""
             ),
