@@ -9,14 +9,6 @@ from typing import Any
 from .config import EngineConfig
 
 
-# Repli uniquement pour l'ancien chemin mailbox. Le transport La Poste actif fournit
-# explicitement la température dans llm_instruction, depuis le moteur causal.
-TEMPERATURES = {
-    "decode_message": 0.05,
-    "encode_message": 0.55,
-}
-
-
 class OllamaError(RuntimeError):
     pass
 
@@ -32,6 +24,13 @@ class GenerationResult:
 
 
 class OllamaClient:
+    """Adaptateur technique Ollama.
+
+    Il n'ajoute aucune consigne au prompt et ne choisit aucun paramètre comportemental. Le moteur
+    causal fournit le système, le prompt, le schéma et la température ; ce client les transmet au
+    backend et transforme uniquement la réponse HTTP en ``GenerationResult``.
+    """
+
     def __init__(self, config: EngineConfig):
         self.config = config
         self.base_url = config.ollama_url.rstrip("/")
@@ -83,28 +82,20 @@ class OllamaClient:
         system: str,
         prompt: str,
         schema: dict[str, Any],
-        temperature: float | None = None,
+        temperature: float,
     ) -> GenerationResult:
-        grounded_prompt = (
-            prompt
-            + "\n\nSchéma JSON exact attendu :\n"
-            + json.dumps(schema, ensure_ascii=False, separators=(",", ":"))
-        )
-        effective_temperature = (
-            float(temperature)
-            if temperature is not None
-            else float(TEMPERATURES[task])
-        )
+        # ``task`` est un identifiant de corrélation/log. Il n'influence pas la génération.
+        _ = task
         body: dict[str, Any] = {
             "model": self.config.model,
             "system": system,
-            "prompt": grounded_prompt,
+            "prompt": prompt,
             "format": schema,
             "stream": False,
             "think": False,
             "keep_alive": self.config.keep_alive,
             "options": {
-                "temperature": effective_temperature,
+                "temperature": float(temperature),
                 "num_ctx": self.config.context_tokens,
             },
         }
@@ -112,6 +103,8 @@ class OllamaClient:
         try:
             payload = self._post_generate(body)
         except OllamaError as error:
+            # Repli purement technique si la version d'Ollama ne sait pas compiler le schéma.
+            # Le prompt n'est pas modifié et aucune interprétation métier n'est ajoutée.
             if not self._is_grammar_error(error):
                 raise
             body["format"] = "json"
