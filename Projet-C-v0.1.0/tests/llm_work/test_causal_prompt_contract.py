@@ -11,12 +11,13 @@ class RecordingClient:
     def __init__(self) -> None:
         self.calls: list[dict] = []
 
-    def generate(self, *, task, system, prompt, schema):
+    def generate(self, *, task, system, prompt, schema, temperature=None):
         self.calls.append({
             "task": task,
             "system": system,
             "prompt": prompt,
             "schema": schema,
+            "temperature": temperature,
         })
         return GenerationResult(
             output={"text": "Réponse exécutée telle que demandée."},
@@ -128,7 +129,7 @@ def test_causal_motor_authors_the_language_instruction():
     assert "ne doit pas sortir" not in instruction["prompt"]
 
 
-def test_llm_work_executes_exact_system_and_prompt_without_rewriting_them():
+def test_llm_work_executes_exact_motor_instruction_without_rewriting_or_parameter_choice():
     client = RecordingClient()
     processor = PosteCodecProcessor(_config(), client)
     request = _transported_job()
@@ -140,8 +141,10 @@ def test_llm_work_executes_exact_system_and_prompt_without_rewriting_them():
     assert client.calls[0]["system"] == instruction["system"]
     assert client.calls[0]["prompt"] == instruction["prompt"]
     assert client.calls[0]["task"] == "encode_message"
+    assert client.calls[0]["temperature"] == instruction["temperature"] == 0.55
     assert processed.reply["output"] == {"text": "Réponse exécutée telle que demandée."}
     assert processed.log["instruction_owner"] == "causal_motor"
+    assert processed.log["temperature"] == 0.55
 
 
 def test_llm_work_rejects_a_job_without_motor_authored_instruction():
