@@ -26,7 +26,7 @@ def config(root: Path) -> Path:
 
 
 class StatelessDecodeBoundaryTests(unittest.TestCase):
-    def test_nora_may_snapshot_context_locally_but_la_poste_never_transports_it(self):
+    def test_nora_may_snapshot_context_locally_but_llm_instruction_contains_only_current_utterance(self):
         with TemporaryDirectory() as temporary:
             engine = build_engine(config(Path(temporary)), initialize=True, now=NOW)
             channel = "private:horizon:nora"
@@ -49,7 +49,11 @@ class StatelessDecodeBoundaryTests(unittest.TestCase):
             transported = request_from_job(request, causal_seq=1)
 
             self.assertNotIn("context", transported)
-            self.assertEqual(transported["trigger"]["raw_text"], "et donc ?")
+            self.assertNotIn("raw_text", transported["trigger"])
+            self.assertIn("llm_instruction", transported)
+            prompt = transported["llm_instruction"]["prompt"]
+            self.assertIn("et donc ?", prompt)
+            self.assertNotIn("ancien-", prompt)
             self.assertNotIn("ancien-", str(transported))
 
 
