@@ -60,18 +60,9 @@ def _compact_trigger(trigger: dict[str, Any], *, include_text: bool) -> dict[str
     result = {
         key: trigger[key]
         for key in (
-            "event_id",
-            "event_type",
-            "actor_id",
-            "message_id",
-            "source_message_id",
-            "channel_id",
-            "visibility",
-            "reply_to",
-            "thread_id",
-            "hop_count",
-            "parent_causal_seq",
-            "original_recipient_id",
+            "event_id", "event_type", "actor_id", "message_id", "source_message_id",
+            "channel_id", "visibility", "reply_to", "thread_id", "hop_count",
+            "parent_causal_seq", "original_recipient_id",
         )
         if key in trigger
     }
@@ -84,6 +75,7 @@ def _compact_trigger(trigger: dict[str, Any], *, include_text: bool) -> dict[str
 
 
 def _strip_surface_from_compact_intent(value: Any) -> Any:
+    """Nettoie une intention imbriquée et borne sa profondeur contextuelle à un niveau."""
     if not isinstance(value, dict):
         return value
     result = deepcopy(value)
@@ -91,6 +83,18 @@ def _strip_surface_from_compact_intent(value: Any) -> Any:
     if isinstance(payload, dict):
         for key in ("propositions", "fallback_text", "previous_output_text"):
             payload.pop(key, None)
+        targets = payload.get("response_targets")
+        if isinstance(targets, dict):
+            resolution = targets.get("context_resolution")
+            if isinstance(resolution, dict) and isinstance(resolution.get("target"), dict):
+                nested_target = dict(resolution["target"])
+                nested_target.pop("text", None)
+                # L'intention immédiatement visée est conservée par le parent. Elle n'emporte pas
+                # à son tour son propre ancêtre, sinon le prompt croît récursivement à chaque tour.
+                nested_target.pop("intent", None)
+                resolution["target"] = nested_target or None
+                if resolution.get("status") == "resolved":
+                    resolution["status"] = "resolved_ancestor_omitted"
     grounding = result.get("grounding")
     if isinstance(grounding, dict):
         grounding["context_only"] = {}
@@ -112,43 +116,33 @@ def _base_expression_constraints() -> dict[str, bool]:
 def _expression_spec(payload: dict[str, Any]) -> dict[str, Any]:
     """Vue transportable de ce que l'entité veut exprimer, jamais d'une phrase à produire."""
     clean = deepcopy(payload)
-    for key in ("propositions", "fallback_text", "previous_output_text", "forbidden_proposition_ids", "topic"):
+    for key in ("propositions", "fallback_text", "previous_output_text", "forbidden_proposition_ids"):
         clean.pop(key, None)
 
     speech_act = str(clean.get("speech_act", ""))
     if speech_act == "initiate_contact":
         clean["version"] = "2.0"
         clean.setdefault("selected_sources", ["initiative"])
-        clean.setdefault(
-            "content_goals",
-            [{"source": "initiative", "basis_key": "initiative", "priority": 1.0}],
-        )
-        clean.setdefault(
-            "response_targets",
-            {
-                "questions": [],
-                "requests": [],
-                "speech_acts": [],
-                "dialogue_relation": {"type": "new_topic", "target_turn": "none"},
-                "context_resolution": {"required": False, "status": "not_required", "target": None},
-            },
-        )
+        clean.setdefault("content_goals", [
+            {"source": "initiative", "basis_key": "initiative", "priority": 1.0}
+        ])
+        clean.setdefault("response_targets", {
+            "questions": [], "requests": [], "speech_acts": [],
+            "dialogue_relation": {"type": "new_topic", "target_turn": "none"},
+            "context_resolution": {"required": False, "status": "not_required", "target": None},
+        })
         clean.setdefault("constraints", _base_expression_constraints())
     elif speech_act == "self_correct":
         clean["version"] = "2.0"
         clean.setdefault("selected_sources", ["self_perception"])
-        clean.setdefault(
-            "content_goals",
-            [{"source": "self_perception", "basis_key": "original_internal_intent", "priority": 1.0}],
-        )
-        clean.setdefault(
-            "response_targets",
-            {
-                "correction_target": "original_internal_intent",
-                "previous_surface_role": "failed_realization_only",
-                "context_resolution": {"required": False, "status": "not_required", "target": None},
-            },
-        )
+        clean.setdefault("content_goals", [
+            {"source": "self_perception", "basis_key": "original_internal_intent", "priority": 1.0}
+        ])
+        clean.setdefault("response_targets", {
+            "correction_target": "original_internal_intent",
+            "previous_surface_role": "failed_realization_only",
+            "context_resolution": {"required": False, "status": "not_required", "target": None},
+        })
         constraints = _base_expression_constraints()
         constraints["must_change_failed_surface"] = True
         clean.setdefault("constraints", constraints)
@@ -165,9 +159,7 @@ def _expression_spec(payload: dict[str, Any]) -> dict[str, Any]:
     return clean
 
 
-def _initiative_basis(
-    selected: dict[str, Any], compact_parametric: dict[str, Any]
-) -> dict[str, Any]:
+def _initiative_basis(selected: dict[str, Any], compact_parametric: dict[str, Any]) -> dict[str, Any]:
     active = compact_parametric.get("active_axes", [])
     causal_axes = []
     if isinstance(active, list):
@@ -198,23 +190,13 @@ def causal_frame_from_intent(intent: dict[str, Any]) -> dict[str, Any]:
     style = intent.get("style", {}) if isinstance(intent.get("style"), dict) else {}
     compact_parametric = compact_output_intent_vector(intent.get("parametric_intent", {}), limit=24)
 
-    selected_sources = [
-        str(value)
-        for value in payload.get("selected_sources", [])
-        if str(value).strip()
-    ] if isinstance(payload.get("selected_sources"), list) else []
-    selected_basis_keys = {
-        _SOURCE_TO_BASIS[source]
-        for source in selected_sources
-        if source in _SOURCE_TO_BASIS
-    }
+    selected_sources = [str(value) for value in payload.get("selected_sources", []) if str(value).strip()] \
+        if isinstance(payload.get("selected_sources"), list) else []
+    selected_basis_keys = {_SOURCE_TO_BASIS[source] for source in selected_sources if source in _SOURCE_TO_BASIS}
 
     always_allowed = {
-        "identity",
-        "original_internal_intent",
-        "self_decoded_previous_utterance",
-        "previous_spoken_text",
-        "expression_alignment",
+        "identity", "original_internal_intent", "self_decoded_previous_utterance",
+        "previous_spoken_text", "expression_alignment",
     }
     filtered_basis: dict[str, Any] = {}
     for key, value in answer_basis.items():
@@ -231,8 +213,7 @@ def causal_frame_from_intent(intent: dict[str, Any]) -> dict[str, Any]:
             "alignment": deepcopy(answer_basis.get("expression_alignment", {})),
             "self_decoded_previous_utterance": compact_semantic_frame(
                 answer_basis.get("self_decoded_previous_utterance", {})
-                if isinstance(answer_basis.get("self_decoded_previous_utterance"), dict)
-                else {}
+                if isinstance(answer_basis.get("self_decoded_previous_utterance"), dict) else {}
             ),
         }
 
@@ -253,20 +234,16 @@ def causal_frame_from_intent(intent: dict[str, Any]) -> dict[str, Any]:
             "utility": float(selected.get("utility", 0.0) or 0.0),
         },
         "intent_vector": {
-            str(key): float(value)
-            for key, value in vector.items()
-            if isinstance(value, (int, float))
+            str(key): float(value) for key, value in vector.items() if isinstance(value, (int, float))
         },
         "parametric_intent": compact_parametric,
         "semantic_focus": [str(value) for value in intent.get("semantic_focus", [])[:8]]
-        if isinstance(intent.get("semantic_focus"), list)
-        else [],
+        if isinstance(intent.get("semantic_focus"), list) else [],
         "speech_plan": {
             "act": str(plan.get("act", "")),
             "response_relation": str(plan.get("response_relation", "")),
             "semantic_focus": [str(value) for value in plan.get("semantic_focus", [])[:8]]
-            if isinstance(plan.get("semantic_focus"), list)
-            else [],
+            if isinstance(plan.get("semantic_focus"), list) else [],
             "conversation_moves": deepcopy(plan.get("conversation_moves", {})),
             "answer_scope": deepcopy(plan.get("answer_scope", {})),
             "length": str(plan.get("length", "")),
@@ -274,9 +251,7 @@ def causal_frame_from_intent(intent: dict[str, Any]) -> dict[str, Any]:
         "expression_spec": _expression_spec(payload),
         "selected_sources": selected_sources,
         "state_basis": compacted_basis,
-        "stimulus_semantics": compact_semantic_frame(stimulus)
-        if isinstance(stimulus, dict)
-        else {},
+        "stimulus_semantics": compact_semantic_frame(stimulus) if isinstance(stimulus, dict) else {},
         "validation": deepcopy(validation),
         "style": deepcopy(style),
     }
@@ -309,7 +284,6 @@ def request_from_job(request: dict[str, Any], *, causal_seq: int) -> dict[str, A
     instruction = request.get("llm_instruction")
     if not isinstance(instruction, dict):
         raise ValueError("Le moteur causal doit fournir llm_instruction avant transport.")
-
     trigger = request.get("trigger", {}) if isinstance(request.get("trigger"), dict) else {}
     return {
         "protocol_version": request.get("protocol_version"),
