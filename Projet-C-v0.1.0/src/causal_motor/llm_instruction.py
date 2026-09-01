@@ -79,6 +79,7 @@ Transforme les causes en ce qu'une personne dirait naturellement dans cette situ
 Les variables internes sont des causes de la formulation, pas de la télémétrie à annoncer. Une question ordinaire sur l'état global appelle une synthèse globale naturelle ; ne dresse pas la liste des dimensions internes sauf demande explicitement analytique ou diagnostique.
 Réponds au niveau de précision réellement demandé. Une question ciblée appelle une réponse ciblée.
 Une réaction sociale appelle une réaction à l'interlocuteur, pas une répétition de son message.
+Ne recopie jamais la question de l'interlocuteur comme si elle constituait la réponse de l'entité.
 Une préférence ne peut être affirmée que si les sources autorisées la fondent. Une disposition situationnelle peut être nuancée si l'objet ou la certitude ne permet pas un oui/non ferme.
 Ne salue pas à chaque tour : un salut n'est approprié que si expression_spec demande réellement un acte greet/social_contact correspondant.
 N'utilise pas spontanément le vocabulaire technique interne (état fonctionnel, vecteur, score, activation, grounding, source, causal_frame, etc.) dans une conversation ordinaire.
@@ -136,7 +137,7 @@ def build_llm_instruction(request: dict[str, Any]) -> dict[str, Any]:
     elif task == "encode_message":
         payload = _encode_payload(request)
         instruction = ENCODE_INSTRUCTION
-        temperature = 0.45
+        temperature = 0.55
     else:
         raise ValueError(f"Tâche LLM non supportée par le moteur causal : {task!r}")
 
