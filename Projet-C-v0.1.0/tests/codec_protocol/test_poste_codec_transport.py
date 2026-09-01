@@ -85,7 +85,7 @@ def test_la_poste_transports_complete_motor_authored_llm_instruction_not_interna
     assert "context" not in transported
     assert "decision" not in transported
     assert "causal_frame" not in transported
-    assert transported["llm_instruction"]["schema_name"] == "encode_message"
+    assert transported["llm_instruction"]["schema"]["required"] == ["text"]
     assert frame["state_basis"]["current_state"]["mood"] == "positive"
     assert "communicative_payload" not in frame
     assert "propositions" not in serialized
