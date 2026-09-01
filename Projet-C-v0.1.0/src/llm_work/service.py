@@ -8,14 +8,11 @@ from typing import Any, Callable
 from codec_protocol.poste import (
     CONTENT_CAUSAL_CODEC_REPLY,
     CONTENT_CAUSAL_CODEC_REQUEST,
-    CONTENT_CAUSAL_STIMULUS,
-    CONTENT_HUMAN_LANGUAGE,
     LLM_WORK_ID,
     dumps_payload,
     loads_payload,
     service_channel_id,
 )
-from codec_protocol.version import PROTOCOL_VERSION
 from la_poste import MessageRouter, PosteEventPublisher, PosteEventSubscription
 
 from .poste_processor import PosteCodecProcessor
@@ -27,11 +24,10 @@ UTC = timezone.utc
 
 
 class EventDrivenLLMService:
-    """Unique service linguistique événementiel de Projet C.
+    """Service d'exécution LLM événementiel.
 
-    En mode La Poste, le service est strictement sans mémoire conversationnelle : chaque réveil
-    traite uniquement le message ou le causal_frame courant. La continuité et la mémoire restent
-    la responsabilité de l'entité causale.
+    En mode La Poste, llm_work n'écoute que les jobs explicitement adressés à ``llm_work``. Il ne
+    lit pas les messages humains, ne construit pas de prompts et ne possède aucun contexte.
     """
 
     def __init__(
@@ -89,17 +85,13 @@ class EventDrivenLLMService:
         if self.result_handler is not None:
             self.result_handler(item)
 
-    def _safe_notify(
-        self,
-        recipient_id: str,
-        event_type: str,
-        payload: dict[str, Any],
-    ) -> None:
+    def _safe_notify(self, recipient_id: str, event_type: str, payload: dict[str, Any]) -> None:
         try:
             self.publisher.notify(recipient_id, event_type, payload)
         except (OSError, ConnectionError, TimeoutError):
             pass
 
+    # Compatibilité mailbox historique -------------------------------------------------
     def _legacy_schedule_retry(self, subject_id: str, job_id: str, delay: float) -> None:
         holder: list[Timer] = []
 
@@ -148,6 +140,7 @@ class EventDrivenLLMService:
         self._publish_cycle_results(results)
         return results
 
+    # Transport La Poste ----------------------------------------------------------------
     def _stable_id(self, prefix: str, *parts: str) -> str:
         digest = hashlib.sha256("\0".join(str(part) for part in parts).encode("utf-8")).hexdigest()[:24]
         return f"msg_{prefix}_{digest}"
@@ -189,88 +182,18 @@ class EventDrivenLLMService:
             self._timers.add(timer)
         timer.start()
 
-    def _decode_human_for_subject(self, envelope, subject_id: str) -> None:
-        assert self.router is not None and self.processor is not None
-        source = self.processor.source(subject_id)
-        stimulus_message_id = self._stable_id("causal_stimulus", envelope.message_id, subject_id)
-        if self.router.message(stimulus_message_id) is not None:
-            return
-
-        request = {
-            "protocol_version": PROTOCOL_VERSION,
-            "job_id": f"job_predecode_{hashlib.sha256((envelope.message_id + ':' + subject_id).encode()).hexdigest()[:24]}",
-            "interpreter_id": str(source.interpreter_id),
-            "subject_id": subject_id,
-            "task": "decode_message",
-            "contract_version": "language-perception-v1",
-            "causal_seq": 0,
-            "trigger": {
-                "event_type": "message_received",
-                "actor_id": envelope.sender_id,
-                "text": envelope.normalized_content,
-                "raw_text": envelope.content,
-                "message_id": envelope.message_id,
-                "channel_id": envelope.channel_id,
-                "visibility": envelope.visibility,
-                "reply_to": envelope.reply_to,
-                "thread_id": envelope.thread_id,
-                "hop_count": envelope.hop_count,
-            },
-            "constraints": {
-                "llm_role": "language_codec_only",
-                "llm_may_appraise": False,
-                "llm_may_mutate_state": False,
-                "llm_may_decide": False,
-                "llm_has_conversation_memory": False,
-                "language": "fr",
-            },
-            "causal_frame": {
-                "kind": "language_perception_request",
-                "perception_role": "external_utterance",
-            },
-        }
-        processed = self.processor.process(request)
-        payload = {
-            "source_message_id": envelope.message_id,
-            "source_envelope": envelope.to_dict(),
-            "decoded": processed.reply["output"],
-            "codec_metadata": processed.reply.get("engine_metadata", {}),
-        }
-        self.router.publish(
-            sender_id=LLM_WORK_ID,
-            channel_id=service_channel_id(subject_id),
-            content=dumps_payload(payload),
-            content_type=CONTENT_CAUSAL_STIMULUS,
-            at=self._now(),
-            message_id=stimulus_message_id,
-            reset_hops=True,
-        )
-        self._failures.pop(envelope.message_id, None)
-        self._emit_result({
-            **processed.log,
-            "message_id": envelope.message_id,
-            "subject_id": subject_id,
-            "produced_content_type": CONTENT_CAUSAL_STIMULUS,
-        })
-
-    def _process_human_envelope(self, envelope) -> None:
-        assert self.processor is not None
-        targets = [
-            subject_id
-            for subject_id in envelope.recipient_ids
-            if subject_id in self.processor.subject_ids
-        ]
-        for subject_id in targets:
-            self._decode_human_for_subject(envelope, subject_id)
-
     def _process_codec_request(self, envelope) -> None:
         assert self.router is not None and self.processor is not None
         if LLM_WORK_ID not in envelope.recipient_ids:
             return
         if not self.router.verify_delivery(envelope, LLM_WORK_ID):
-            raise PermissionError("Requête codec rejetée par la preuve de routage La Poste.")
+            raise PermissionError("Job LLM rejeté par la preuve de routage La Poste.")
         request = loads_payload(envelope.content)
-        reply_message_id = self._stable_id("codec_reply", str(request.get("job_id", "")), str(request.get("subject_id", "")))
+        reply_message_id = self._stable_id(
+            "codec_reply",
+            str(request.get("job_id", "")),
+            str(request.get("subject_id", "")),
+        )
         if self.router.message(reply_message_id) is None:
             processed = self.processor.process(request)
             subject_id = str(request["subject_id"])
@@ -303,26 +226,16 @@ class EventDrivenLLMService:
         envelope = self.router.message(str(message_id))
         if envelope is None:
             return
-        if envelope.content_type == CONTENT_HUMAN_LANGUAGE:
-            self._process_human_envelope(envelope)
-        elif envelope.content_type == CONTENT_CAUSAL_CODEC_REQUEST:
+        if envelope.content_type == CONTENT_CAUSAL_CODEC_REQUEST:
             self._process_codec_request(envelope)
 
     def reconcile_once(self) -> list[dict[str, Any]]:
         if not self.poste_mode:
             return []
-        assert self.router is not None and self.processor is not None
-        before: list[dict[str, Any]] = []
-        seen: set[str] = set()
-        candidates = [
-            *self.router.pending_messages({LLM_WORK_ID}),
-            *self.router.pending_messages(set(self.processor.subject_ids)),
-        ]
-        for envelope in candidates:
-            if envelope.message_id in seen:
-                continue
-            seen.add(envelope.message_id)
-            if envelope.content_type not in {CONTENT_HUMAN_LANGUAGE, CONTENT_CAUSAL_CODEC_REQUEST}:
+        assert self.router is not None
+        results: list[dict[str, Any]] = []
+        for envelope in self.router.pending_messages({LLM_WORK_ID}):
+            if envelope.content_type != CONTENT_CAUSAL_CODEC_REQUEST:
                 continue
             try:
                 self._process_poste_message(envelope.message_id)
@@ -333,9 +246,9 @@ class EventDrivenLLMService:
                     "transport": "la_poste",
                     "error": str(error),
                 }
-                before.append(item)
+                results.append(item)
                 self._emit_result(item)
-        return before
+        return results
 
     def run_forever(self, *, max_wakeups: int = 0) -> int:
         self._stop.clear()
