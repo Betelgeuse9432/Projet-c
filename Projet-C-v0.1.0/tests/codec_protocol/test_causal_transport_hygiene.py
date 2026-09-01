@@ -18,6 +18,7 @@ def _request(intent: dict) -> dict:
             "sender_id": "nora",
             "recipient_id": "horizon",
             "agent_display_name": "Nora",
+            "dialogue_context": [{"speaker": "horizon", "text": "ne doit jamais sortir"}],
         },
         "trigger": {"source_message_id": "msg_current"},
         "constraints": {"llm_role": "language_codec_only"},
@@ -41,9 +42,9 @@ def _base_intent() -> dict:
         },
         "communicative_payload": {
             "selected_sources": ["desire"],
-            "relation_to_previous_turn": "new_turn",
-            "required_novelty": 0.3,
-            "previous_output_text": "Ancienne phrase qui ne concerne plus ce tour.",
+            "relation_to_previous_turn": "expand_previous_answer",
+            "required_novelty": 0.8,
+            "previous_output_text": "Ancienne phrase qui ne doit jamais franchir La Poste.",
             "propositions": [{"content": "Phrase française historique."}],
             "fallback_text": "Autre phrase française historique.",
         },
@@ -68,12 +69,14 @@ def _base_intent() -> dict:
     }
 
 
-def test_new_turn_does_not_transport_previous_surface_as_causal_context():
+def test_encode_transport_contains_only_current_causal_intent_not_conversation_context():
     transported = request_from_job(_request(_base_intent()), causal_seq=1)
     frame = transported["causal_frame"]
 
-    assert frame["surface_context"]["relation_to_previous_turn"] == "new_turn"
-    assert frame["surface_context"]["previous_output_text"] == ""
+    assert "context" not in transported
+    assert "surface_context" not in frame
+    assert "previous_output_text" not in str(frame)
+    assert "Phrase française historique" not in str(frame)
     assert frame["stimulus_semantics"]["questions"][0]["aspect"] == "situational_willingness"
 
 
@@ -105,21 +108,49 @@ def test_self_correction_original_intent_contains_causal_structure_not_old_frenc
     }
 
     transported = request_from_job(_request(correction), causal_seq=2)
-    snapshot = transported["causal_frame"]["state_basis"]["original_internal_intent"]
+    basis = transported["causal_frame"]["state_basis"]
+    snapshot = basis["original_internal_intent"]
     payload = snapshot["communicative_payload"]
 
     assert payload["selected_sources"] == ["desire"]
     assert "propositions" not in payload
     assert "fallback_text" not in payload
     assert "previous_output_text" not in payload
+    assert basis["previous_spoken_text"] == "Mauvaise formulation réellement prononcée."
     assert snapshot["stimulus_semantics"]["questions"][0]["aspect"] == "situational_willingness"
 
 
-def test_real_followup_may_keep_previous_surface_as_non_authoritative_context():
-    intent = _base_intent()
-    intent["communicative_payload"]["relation_to_previous_turn"] = "expand_previous_answer"
-    intent["communicative_payload"]["previous_output_text"] = "Réponse précédente utile au suivi."
+def test_decode_transport_drops_local_context_and_keeps_only_current_utterance():
+    request = {
+        "protocol_version": PROTOCOL_VERSION,
+        "job_id": "job_decode",
+        "interpreter_id": "project-c.nora.interpreter",
+        "subject_id": "nora",
+        "task": "decode_message",
+        "contract_version": "1.0",
+        "created_at": "2026-09-01T08:00:00Z",
+        "snapshot_revision": 1,
+        "context": {
+            "sender_id": "horizon",
+            "recipient_id": "nora",
+            "dialogue_context": [{"speaker": "nora", "text": "ancien texte"}],
+        },
+        "trigger": {
+            "event_type": "message_received",
+            "actor_id": "horizon",
+            "text": "et donc ?",
+            "raw_text": "et donc ?",
+            "message_id": "msg_now",
+        },
+        "constraints": {"llm_role": "language_codec_only"},
+    }
 
-    transported = request_from_job(_request(intent), causal_seq=3)
+    transported = request_from_job(request, causal_seq=3)
 
-    assert transported["causal_frame"]["surface_context"]["previous_output_text"] == "Réponse précédente utile au suivi."
+    assert "context" not in transported
+    assert transported["trigger"]["raw_text"] == "et donc ?"
+    assert transported["causal_frame"] == {
+        "kind": "language_perception_request",
+        "perception_role": "external_utterance",
+    }
+    assert "ancien texte" not in str(transported)
