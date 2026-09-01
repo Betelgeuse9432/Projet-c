@@ -26,7 +26,7 @@ _SOURCE_DOMAINS = {
 
 _SPEECH_ACT_EXPECTATIONS = {
     "greet": {"greeting", "social_reaction"},
-    "social_contact": {"greeting", "social_reaction", "statement", "question"},
+    "social_contact": {"greeting", "social_reaction", "statement", "question", "thanks"},
     "initiate_contact": {"greeting", "social_reaction", "statement", "question"},
     "respond_to_thanks": {"thanks", "social_reaction", "statement"},
     "social_reaction": {"social_reaction", "statement", "answer"},
@@ -59,21 +59,45 @@ def _expression_spec(intent: dict[str, Any]) -> dict[str, Any]:
     return payload if isinstance(payload, dict) else {}
 
 
+def _fine_expected_acts(intent: dict[str, Any]) -> set[str]:
+    result: set[str] = set()
+    parametric = intent.get("parametric_intent", {}) if isinstance(intent.get("parametric_intent"), dict) else {}
+    for item in parametric.get("active_axes", []) if isinstance(parametric.get("active_axes"), list) else []:
+        if not isinstance(item, dict) or float(item.get("activation", 0.0) or 0.0) < 0.45:
+            continue
+        name = str(item.get("axis", ""))
+        if name == "act.thank":
+            result.add("thanks")
+        elif name in {"act.greet", "act.initiate_contact"}:
+            result.add("greeting")
+        elif name in {"act.acknowledge", "act.social_contact"}:
+            result.update({"social_reaction", "statement"})
+        elif name == "act.answer":
+            result.update({"answer", "statement"})
+        elif name == "act.clarify":
+            result.add("question")
+        elif name == "act.correct":
+            result.update({"correction", "statement"})
+    return result
+
+
 def _expected_primary_acts(intent: dict[str, Any], spec: dict[str, Any]) -> set[str]:
     speech_act = str(spec.get("speech_act", "")).strip()
     if speech_act in _SPEECH_ACT_EXPECTATIONS:
-        return set(_SPEECH_ACT_EXPECTATIONS[speech_act])
-
-    selected = intent.get("selected_intention", {}) if isinstance(intent.get("selected_intention"), dict) else {}
-    selected_kind = str(selected.get("kind", ""))
-    if selected_kind == "self_correct":
-        return set(_SPEECH_ACT_EXPECTATIONS["self_correct"])
-    if selected_kind == "initiate_contact":
-        return set(_SPEECH_ACT_EXPECTATIONS["initiate_contact"])
-
-    plan = intent.get("speech_plan", {}) if isinstance(intent.get("speech_plan"), dict) else {}
-    plan_act = str(plan.get("act", "")).strip()
-    return set(_SPEECH_ACT_EXPECTATIONS.get(plan_act, _SPEECH_ACT_EXPECTATIONS["communicate"]))
+        result = set(_SPEECH_ACT_EXPECTATIONS[speech_act])
+    else:
+        selected = intent.get("selected_intention", {}) if isinstance(intent.get("selected_intention"), dict) else {}
+        selected_kind = str(selected.get("kind", ""))
+        if selected_kind == "self_correct":
+            result = set(_SPEECH_ACT_EXPECTATIONS["self_correct"])
+        elif selected_kind == "initiate_contact":
+            result = set(_SPEECH_ACT_EXPECTATIONS["initiate_contact"])
+        else:
+            plan = intent.get("speech_plan", {}) if isinstance(intent.get("speech_plan"), dict) else {}
+            plan_act = str(plan.get("act", "")).strip()
+            result = set(_SPEECH_ACT_EXPECTATIONS.get(plan_act, _SPEECH_ACT_EXPECTATIONS["communicate"]))
+    result.update(_fine_expected_acts(intent))
+    return result
 
 
 def _expected_domains(spec: dict[str, Any]) -> set[str]:
@@ -89,53 +113,44 @@ def _expected_domains(spec: dict[str, Any]) -> set[str]:
 
 
 def _observed_domains(decoded: dict[str, Any]) -> set[str]:
-    result = {
+    # ``topics`` est un vocabulaire libre du décodeur, pas un espace de domaines normés. Le traiter
+    # comme un domaine produisait des faux positifs d'auto-correction.
+    return {
         str(item.get("domain", "")).strip()
         for item in decoded.get("questions", [])
         if isinstance(item, dict) and str(item.get("domain", "")).strip()
     }
-    for topic in decoded.get("topics", []) if isinstance(decoded.get("topics"), list) else []:
-        value = str(topic).strip()
-        if value:
-            result.add(value)
-    return result
 
 
-def _question_authorized(spec: dict[str, Any]) -> bool:
+def _question_authorized(intent: dict[str, Any], spec: dict[str, Any]) -> bool:
     speech_act = str(spec.get("speech_act", ""))
     if speech_act in {"clarify", "initiate_contact", "social_contact", "communicate"}:
         return True
     targets = spec.get("response_targets", {})
     if isinstance(targets, dict):
-        # Répondre à une question ne donne pas pour autant le droit d'en poser une nouvelle.
         requests = targets.get("requests", [])
         if isinstance(requests, list) and any(
             isinstance(item, dict) and str(item.get("action", "")) == "ask"
             for item in requests
         ):
             return True
-    return False
+    plan = intent.get("speech_plan", {}) if isinstance(intent.get("speech_plan"), dict) else {}
+    moves = plan.get("conversation_moves", {}) if isinstance(plan.get("conversation_moves"), dict) else {}
+    return bool(moves.get("may_ask_question", False))
 
 
 def _target_coverage(spec: dict[str, Any], decoded: dict[str, Any]) -> float:
-    """Mesure grossièrement si la surface redécodée reste sur la cible sémantique décidée."""
     expected = _expected_domains(spec)
     if not expected:
         return 1.0
     observed = _observed_domains(decoded)
     if not observed:
-        # Une phrase déclarative brève peut réaliser un domaine sans créer une question/tag de topic.
-        # On ne la condamne pas automatiquement : ce signal reste seulement partiel.
-        return 0.65
+        # Une phrase déclarative peut réaliser un domaine sans poser de question explicite.
+        return 0.8
     return min(1.0, len(expected & observed) / max(1, len(expected)))
 
 
 def _grounding_drift(spec: dict[str, Any], decoded: dict[str, Any]) -> float:
-    """Détecte uniquement des dérives observables depuis le frame redécodé.
-
-    On ne prétend pas prouver la vérité sémantique. On pénalise surtout une réponse qui se met à
-    parler d'un domaine clairement non autorisé alors que l'intention était ciblée.
-    """
     selected = {
         str(value)
         for value in spec.get("selected_sources", [])
@@ -152,38 +167,31 @@ def _grounding_drift(spec: dict[str, Any], decoded: dict[str, Any]) -> float:
     if not observed:
         return 0.0
     foreign = {domain for domain in observed if domain not in allowed_domains}
-    if not foreign:
-        return 0.0
-    return min(1.0, len(foreign) / max(1, len(observed)))
+    return min(1.0, len(foreign) / max(1, len(observed))) if foreign else 0.0
 
 
 def analyze_expression(intent: dict[str, Any], decoded: dict[str, Any]) -> dict[str, Any]:
-    """Compare l'énoncé redécodé à la spécification d'expression de l'entité.
-
-    Cette analyse reste causale et structurelle. Elle ne relit pas le français, ne compare pas des
-    mots-clés et ne demande pas au worker LLM de décider si Nora a « bien parlé ».
-    """
+    """Compare l'énoncé redécodé à la spécification d'expression de l'entité."""
     spec = _expression_spec(intent)
     actual_primary = _primary_act(decoded)
     expected_primary = _expected_primary_acts(intent, spec)
     act_mismatch = 0.0 if actual_primary in expected_primary else 1.0
 
     questions = decoded.get("questions", []) if isinstance(decoded.get("questions"), list) else []
-    unauthorized_question = 1.0 if questions and not _question_authorized(spec) else 0.0
+    unauthorized_question = 1.0 if questions and not _question_authorized(intent, spec) else 0.0
 
     target_coverage = _target_coverage(spec, decoded)
     target_mismatch = 1.0 - target_coverage
     grounding_drift = _grounding_drift(spec, decoded)
-
     confidence = max(0.0, min(1.0, float(decoded.get("decoder_confidence", 0.0) or 0.0)))
     confidence_penalty = 1.0 - confidence
 
     mismatch = (
-        0.38 * act_mismatch
-        + 0.22 * unauthorized_question
-        + 0.22 * target_mismatch
+        0.34 * act_mismatch
+        + 0.30 * unauthorized_question
+        + 0.20 * target_mismatch
         + 0.10 * grounding_drift
-        + 0.08 * confidence_penalty
+        + 0.06 * confidence_penalty
     )
     mismatch = max(0.0, min(1.0, mismatch))
     alignment = 1.0 - mismatch
