@@ -24,8 +24,8 @@ def config(root: Path) -> Path:
     return path
 
 
-class V083DecodeContextBoundTests(unittest.TestCase):
-    def test_dialogue_context_is_compact_and_bounded(self):
+class StatelessDecodeContextTests(unittest.TestCase):
+    def test_codec_adapter_never_injects_dialogue_history(self):
         with TemporaryDirectory() as temporary:
             engine = build_engine(config(Path(temporary)), initialize=True, now=NOW)
             channel = "private:horizon:nora"
@@ -33,20 +33,22 @@ class V083DecodeContextBoundTests(unittest.TestCase):
                 engine.storage.add_event(
                     "message_received", "router",
                     {"envelope": {"sender_id": "horizon", "channel_id": channel,
-                                  "content": "x" * 5000, "normalized_content": "x" * 5000,
+                                  "content": f"ancien-{index}", "normalized_content": f"ancien-{index}",
                                   "created_at": NOW.isoformat(), "message_id": f"m{index}"}},
                     NOW,
                 )
             request = engine.interpreter.prepare(
                 "decode_message",
                 {"event_type": "message_received", "actor_id": "horizon", "channel_id": channel,
-                 "visibility": "private", "event_id": 10**9},
+                 "visibility": "private", "event_id": 10**9, "text": "et donc ?"},
                 NOW,
             )
-            context = request["context"]["dialogue_context"]
-            self.assertLessEqual(len(context), 8)
-            self.assertTrue(context)
-            self.assertTrue(all(len(item["text"]) <= 800 for item in context))
+            context = request["context"]
+            self.assertNotIn("dialogue_context", context)
+            self.assertNotIn("dialogue_context_role", context)
+            self.assertNotIn("communication_style", context)
+            self.assertEqual(context["sender_id"], "horizon")
+            self.assertEqual(context["recipient_id"], "nora")
 
 
 if __name__ == "__main__":
