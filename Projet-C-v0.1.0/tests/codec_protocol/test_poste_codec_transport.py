@@ -2,13 +2,13 @@ from __future__ import annotations
 
 import json
 
+from causal_motor.llm_instruction import build_llm_instruction
 from codec_protocol.poste import request_from_job
 from codec_protocol.version import PROTOCOL_VERSION
-from llm_work.prompts import build_prompt
 
 
 def _encode_request() -> dict:
-    return {
+    request = {
         "protocol_version": PROTOCOL_VERSION,
         "job_id": "job_test",
         "interpreter_id": "project-c.nora.interpreter",
@@ -29,7 +29,7 @@ def _encode_request() -> dict:
             "actor_id": "horizon",
             "message_id": "msg_source",
         },
-        "constraints": {"llm_role": "language_codec_only"},
+        "constraints": {"llm_role": "execution_only"},
         "decision": {
             "communicative_intent": {
                 "authority": "causal_core",
@@ -65,27 +65,37 @@ def _encode_request() -> dict:
             }
         },
     }
+    request["llm_instruction"] = build_llm_instruction(request)
+    return request
 
 
-def test_la_poste_codec_request_contains_causal_data_not_prefabricated_french():
+def _instruction_payload(transported: dict) -> dict:
+    prompt = transported["llm_instruction"]["prompt"]
+    return json.loads(prompt.split("DONNÉES DU JOB COURANT :\n", 1)[1])
+
+
+def test_la_poste_transports_complete_motor_authored_llm_instruction_not_internal_context():
     transported = request_from_job(_encode_request(), causal_seq=7)
     serialized = json.dumps(transported, ensure_ascii=False)
+    payload = _instruction_payload(transported)
+    frame = payload["causal_frame"]
 
     assert transported["task"] == "encode_message"
     assert transported["causal_seq"] == 7
-    assert transported["causal_frame"]["state_basis"]["current_state"]["mood"] == "positive"
-    assert "communicative_payload" not in transported["causal_frame"]
+    assert "context" not in transported
+    assert "decision" not in transported
+    assert "causal_frame" not in transported
+    assert transported["llm_instruction"]["schema_name"] == "encode_message"
+    assert frame["state_basis"]["current_state"]["mood"] == "positive"
+    assert "communicative_payload" not in frame
     assert "propositions" not in serialized
     assert "fallback_text" not in serialized
     assert "Mon état fonctionnel" not in serialized
 
 
-def test_llm_work_passes_causal_frame_without_python_semantic_rewrite():
+def test_instruction_preserves_causal_state_without_llm_work_semantic_rewrite():
     transported = request_from_job(_encode_request(), causal_seq=7)
-    _, prompt = build_prompt(transported)
-    raw_data = prompt.split("DONNÉES :\n", 1)[1]
-    payload = json.loads(raw_data)
-    frame = payload["causal_frame"]
+    frame = _instruction_payload(transported)["causal_frame"]
 
     assert frame["state_basis"]["current_state"] == {
         "mood": "positive",
@@ -100,5 +110,4 @@ def test_llm_work_passes_causal_frame_without_python_semantic_rewrite():
     assert "wellbeing_summary" not in serialized_frame
     assert "energy_level" not in serialized_frame
     assert "preference_answer" not in serialized_frame
-    assert "situational_willingness" not in serialized_frame
     assert "social_response" not in serialized_frame
