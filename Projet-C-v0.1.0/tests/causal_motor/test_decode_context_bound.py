@@ -6,8 +6,7 @@ from tempfile import TemporaryDirectory
 import unittest
 
 from codec_protocol.poste import request_from_job
-from tests.fixtures.legacy_harness import Config
-from tests.fixtures.legacy_harness import build_engine
+from tests.fixtures.legacy_harness import Config, build_engine
 
 ROOT = Path(__file__).resolve().parents[2]
 NOW = datetime(2026, 8, 30, 16, 0, tzinfo=timezone.utc)
@@ -26,7 +25,7 @@ def config(root: Path) -> Path:
 
 
 class StatelessDecodeBoundaryTests(unittest.TestCase):
-    def test_nora_may_snapshot_context_locally_but_llm_instruction_contains_only_current_utterance(self):
+    def test_decode_job_and_transport_contain_only_current_utterance(self):
         with TemporaryDirectory() as temporary:
             engine = build_engine(config(Path(temporary)), initialize=True, now=NOW)
             channel = "private:horizon:nora"
@@ -44,13 +43,16 @@ class StatelessDecodeBoundaryTests(unittest.TestCase):
                  "visibility": "private", "event_id": 10**9, "text": "et donc ?", "raw_text": "et donc ?"},
                 NOW,
             )
-            self.assertTrue(request["context"]["dialogue_context"])
+
+            self.assertNotIn("context", request)
+            self.assertIn("llm_instruction", request)
+            local_prompt = request["llm_instruction"]["prompt"]
+            self.assertIn("et donc ?", local_prompt)
+            self.assertNotIn("ancien-", local_prompt)
 
             transported = request_from_job(request, causal_seq=1)
-
             self.assertNotIn("context", transported)
             self.assertNotIn("raw_text", transported["trigger"])
-            self.assertIn("llm_instruction", transported)
             prompt = transported["llm_instruction"]["prompt"]
             self.assertIn("et donc ?", prompt)
             self.assertNotIn("ancien-", prompt)
