@@ -165,8 +165,8 @@ def test_llm_work_rejects_a_job_without_motor_authored_instruction():
 def test_motor_instruction_explains_translation_but_does_not_override_noras_decision():
     prompt = _encode_job()["llm_instruction"]["prompt"].casefold()
 
-    assert "réalise fidèlement" in prompt
-    assert "si l'intention demande une répétition" in prompt
+    assert "réalise exactement cette intention" in prompt
+    assert "une répétition, une citation, un écho" in prompt
     assert "ne recopie jamais" not in prompt
     assert "répétition interdite" not in prompt
     assert not hasattr(PosteCodecProcessor, "_causal_blocking_violations")
