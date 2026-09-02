@@ -5,10 +5,9 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from datetime import datetime, timezone, timedelta
 
-from tests.fixtures.legacy_harness import Config
-from tests.fixtures.legacy_harness import build_engine
+from codec_protocol.poste import causal_frame_from_intent
+from tests.fixtures.legacy_harness import Config, build_engine
 from tests.fixtures.synthetic_codec import synthetic_reply
-from causal_motor.state_response import repetition_index
 
 ROOT = Path(__file__).resolve().parents[2]
 UTC = timezone.utc
@@ -62,8 +61,6 @@ class V060StateTests(unittest.TestCase):
                 reply['output']['primary_act']=0
                 result=engine.process_llm_reply(reply, now)
                 amusement_deltas.append(result['state_impulses']['amusement'])
-                # v0.7.3 impose un seul tour linguistique ouvert par instance :
-                # on clôt aussi le job d'encodage avant le stimulus suivant.
                 next_job = engine.storage.job(result['next_job_id']); assert next_job
                 encoded = engine.process_llm_reply(
                     synthetic_reply(next_job, engine.interpreter.contracts.protocol_version),
@@ -80,17 +77,21 @@ class V060StateTests(unittest.TestCase):
         finally:
             tmp.cleanup()
 
-    def test_expression_projection_hides_raw_affect_from_codec_context(self):
+    def test_expression_projection_hides_raw_affect_from_transported_causal_frame(self):
         tmp, engine = self.make_engine()
         try:
             received=engine.receive_user_message('bonjour', now=START)
             job=engine.storage.job(received['llm_job_id']); assert job
             processed=engine.process_llm_reply(synthetic_reply(job, engine.interpreter.contracts.protocol_version), START)
             encode=engine.storage.job(processed['next_job_id']); assert encode
-            style=encode.request['context']['communication_style']
-            self.assertNotIn('actual_affect', style)
-            self.assertNotIn('behavioral_tendencies', style)
-            self.assertIn('expression_style', style)
+            intent = encode.request['decision']['communicative_intent']
+            frame = causal_frame_from_intent(intent)
+            style = frame['style']
+            serialized = str(style)
+            self.assertNotIn('actual_affect', serialized)
+            self.assertNotIn('behavioral_tendencies', serialized)
+            self.assertTrue(style)
+            self.assertNotIn('context', encode.request)
         finally:
             tmp.cleanup()
 
