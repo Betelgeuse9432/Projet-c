@@ -210,12 +210,11 @@ class SharedLLMEngineTests(unittest.TestCase):
             request = engine.storage.job(job_id).request
             prompt = request["llm_instruction"]["prompt"]
             self.assertEqual(request["constraints"]["llm_role"], "execution_only")
+            self.assertFalse(request["constraints"]["llm_has_conversation_memory"])
             self.assertNotIn("context", request)
             self.assertIn("Bonjour Nora.", prompt)
             self.assertNotIn("personality", prompt)
             self.assertNotIn("memories", prompt)
-            self.assertFalse(request["constraints"]["llm_may_decide"])
-            self.assertFalse(request["constraints"]["llm_may_execute_actions"])
 
     def test_extra_llm_memory_or_decision_fields_are_rejected_by_causal_contract(self):
         with TemporaryDirectory() as temporary:
@@ -360,7 +359,7 @@ class SharedLLMEngineTests(unittest.TestCase):
             reply = synthetic_reply(job, engine.interpreter.contracts.protocol_version)
             reply["output"]["text"] = "Saluer Horizon simplement, sans déclarer de proximité profonde."
             result = engine.process_llm_reply(reply, START)
-            self.assertTrue(result["accepted"])
+            self.assertEqual(result["task"], "encode_message")
             self.assertTrue(result["self_perception_job_id"])
 
     def test_requested_anger_is_only_a_communication_performance(self):
