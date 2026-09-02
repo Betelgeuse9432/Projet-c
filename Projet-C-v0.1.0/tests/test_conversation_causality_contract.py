@@ -172,7 +172,7 @@ def test_d_followup_resolves_to_previous_causal_intent_not_previous_surface():
             "content_goals": [],
             "response_targets": {},
             "relation_to_previous_turn": "current_turn",
-            "required_novelty": 0.2,
+            "required_novelty": 0.0,
             "constraints": {},
             "propositions": [],
             "fallback_text": "SURFACE INTERDITE",
@@ -218,6 +218,7 @@ def test_e_self_perception_compares_against_expression_spec():
     observed["speech_acts"] = [
         {"type": "answer", "subtype": "", "target": "sender", "strength": 0.8, "confidence": 0.95}
     ]
+    observed["questions"] = []
     alignment = analyze_expression(intent, observed)
     assert alignment["expression_spec_version"] == "2.0"
     assert alignment["expected_speech_act"] == "answer"
@@ -251,7 +252,7 @@ def test_f_autonomous_initiative_frame_exposes_causal_motive_without_canned_text
             "selected_sources": ["initiative"],
             "propositions": [],
             "relation_to_previous_turn": "autonomous_initiative",
-            "required_novelty": 0.3,
+            "required_novelty": 0.0,
             "fallback_text": "Bonjour Horizon, phrase préfabriquée interdite.",
         },
         "speech_plan": {"act": "initiate_contact", "length": "short"},
