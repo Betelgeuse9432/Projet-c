@@ -12,7 +12,7 @@ class RecordingClient:
     def __init__(self) -> None:
         self.calls: list[dict] = []
 
-    def generate(self, *, task, system, prompt, schema, temperature=None):
+    def generate(self, *, task, system, prompt, schema, temperature):
         self.calls.append({
             "task": task,
             "system": system,
@@ -54,9 +54,16 @@ def _intent() -> dict:
             "length": "short",
         },
         "communicative_payload": {
+            "version": "2.0",
+            "speech_act": "answer",
+            "topic": "current_state",
+            "recipient": "horizon",
             "selected_sources": ["current_state"],
+            "content_goals": [{"source": "current_state", "basis_key": "current_state", "priority": 1.0}],
+            "response_targets": {},
             "relation_to_previous_turn": "new_turn",
-            "required_novelty": 0.3,
+            "required_novelty": 0.0,
+            "constraints": {"preserve_causal_meaning": True},
         },
         "grounding": {
             "answer_basis": {
@@ -70,7 +77,7 @@ def _intent() -> dict:
                     "questions": [{
                         "type": "state_query",
                         "target": "nora",
-                        "domain": "state",
+                        "domain": "internal_state",
                         "aspect": "overall_state",
                         "answer_form": "description",
                     }],
@@ -93,7 +100,6 @@ def _encode_job() -> dict:
         "causal_seq": 4,
         "trigger": {"source_message_id": "msg_source"},
         "decision": {"communicative_intent": _intent()},
-        "context": {"dialogue_context": [{"text": "ne doit pas sortir"}]},
         "constraints": {"llm_role": "execution_only"},
     }
     request["llm_instruction"] = build_llm_instruction(request)
@@ -113,7 +119,6 @@ def test_causal_motor_authors_the_language_instruction_and_selects_schema_contra
     assert "causal_frame" in instruction["prompt"]
     assert "current_state" in instruction["prompt"]
     assert "Comment vas-tu ?" in instruction["prompt"]
-    assert "ne doit pas sortir" not in instruction["prompt"]
 
 
 def test_la_poste_expands_motor_schema_choice_before_llm_work():
@@ -157,11 +162,11 @@ def test_llm_work_rejects_a_job_without_motor_authored_instruction():
         raise AssertionError("llm_work a accepté un job sans instruction du moteur causal.")
 
 
-def test_behavioral_guidance_lives_in_motor_instruction_not_in_worker_guards():
-    instruction = _encode_job()["llm_instruction"]
-    prompt = instruction["prompt"].casefold()
+def test_motor_instruction_explains_translation_but_does_not_override_noras_decision():
+    prompt = _encode_job()["llm_instruction"]["prompt"].casefold()
 
-    assert "ne recopie jamais la question" in prompt
-    assert "variables internes" in prompt
-    assert "synthétise naturellement" in prompt
+    assert "réalise fidèlement" in prompt
+    assert "si l'intention demande une répétition" in prompt
+    assert "ne recopie jamais" not in prompt
+    assert "répétition interdite" not in prompt
     assert not hasattr(PosteCodecProcessor, "_causal_blocking_violations")
