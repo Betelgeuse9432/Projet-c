@@ -201,10 +201,10 @@ class LiveBehaviorV3RepairTests(unittest.TestCase):
         self.assertEqual(second["relation_to_previous_turn"], "new_turn")
         self.assertFalse(second["response_targets"]["context_resolution"]["required"])
 
-    def test_language_codec_instruction_requires_fidelity_not_a_behavior_policy():
+    def test_language_codec_instruction_requires_fidelity_not_a_behavior_policy(self):
         prompt = ENCODE_INSTRUCTION.casefold()
-        self.assertIn("réalise fidèlement", prompt)
-        self.assertIn("si l'intention demande une répétition", prompt)
+        self.assertIn("réalise exactement cette intention", prompt)
+        self.assertIn("une répétition, une citation, un écho", prompt)
         self.assertNotIn("ne recopie jamais", prompt)
 
     def test_social_encode_keeps_current_stimulus_semantics_without_canned_surface(self):
