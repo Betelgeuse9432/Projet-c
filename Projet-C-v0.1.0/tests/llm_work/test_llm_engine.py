@@ -3,20 +3,17 @@ from __future__ import annotations
 import json
 import threading
 import unittest
-from unittest.mock import patch
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from codec_protocol.semantic_frame import validate_decode_frame
 from llm_work.config import EngineConfig, SourceConfig
 from llm_work.ollama import GenerationResult, OllamaClient
 from llm_work.worker import SharedLLMWorker
-from codec_protocol.semantic_frame import validate_decode_frame
-from tests.fixtures.legacy_harness import Config
-from tests.fixtures.legacy_harness import build_engine
+from tests.fixtures.legacy_harness import Config, build_engine, migrate_v01
 from tests.fixtures.synthetic_codec import synthetic_reply
-from tests.fixtures.legacy_harness import migrate_v01
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -75,9 +72,11 @@ class FakeLanguageClient:
     def __init__(self, invalid: bool = False):
         self.invalid = invalid
         self.tasks: list[str] = []
+        self.temperatures: list[float] = []
 
-    def generate(self, *, task, system, prompt, schema):
+    def generate(self, *, task, system, prompt, schema, temperature):
         self.tasks.append(task)
+        self.temperatures.append(float(temperature))
         if self.invalid:
             output = {"unexpected": True}
         elif task == "decode_message":
@@ -89,25 +88,18 @@ class FakeLanguageClient:
         return GenerationResult(output, "fake:qwen3", 10, 20, 30)
 
 
-class SelfCorrectingClient:
-    def __init__(self):
+class SinglePassClient:
+    def __init__(self, text: str):
+        self.text = text
         self.encode_attempts = 0
         self.prompts: list[str] = []
 
-    def generate(self, *, task, system, prompt, schema):
+    def generate(self, *, task, system, prompt, schema, temperature):
         self.prompts.append(prompt)
         if task != "encode_message":
             raise AssertionError("Ce client ne doit recevoir qu'un encodage.")
         self.encode_attempts += 1
-        if self.encode_attempts == 1:
-            text = "Je suis une entité consciente et je ressens des émotions authentiques."
-        else:
-            text = (
-                "Je suis un système logiciel persistant, distinct du codec de langage. "
-                "L'existence d'une conscience subjective chez moi n'est pas établie, "
-                "et mes états numériques ne la prouvent pas."
-            )
-        return GenerationResult({"text": text}, "fake:qwen3", 10, 20, 30)
+        return GenerationResult({"text": self.text}, "fake:qwen3", 10, 20, 30)
 
 
 def worker_for(root: Path, client) -> SharedLLMWorker:
@@ -204,26 +196,28 @@ class SharedLLMEngineTests(unittest.TestCase):
 
             engine.mailbox.export_pending(START)
             second = worker.process_cycle()[0]
+            self.assertEqual(second["status"], "answered")
             self.assertEqual(second["task"], "encode_message")
             self.assertTrue(engine.mailbox.import_replies(engine.process_llm_reply, START)[0]["accepted"])
             self.assertIn("pont linguistique", engine.storage.outbound_messages(True)[0]["text"])
             self.assertEqual(client.tasks, ["decode_message", "encode_message"])
+            self.assertEqual(client.temperatures, [0.05, 0.55])
 
-    def test_llm_request_never_contains_noras_body_or_memory(self):
+    def test_llm_request_contains_only_execution_job_not_nora_context(self):
         with TemporaryDirectory() as temporary:
             engine = build_engine(nora_config(Path(temporary)), initialize=True, now=START)
             job_id = engine.receive_user_message("Bonjour Nora.", now=START)["llm_job_id"]
             request = engine.storage.job(job_id).request
-            serialized = json.dumps(request, ensure_ascii=False)
-            self.assertEqual(request["constraints"]["llm_role"], "language_codec_only")
-            self.assertNotIn("personality", request["context"])
-            self.assertNotIn("state", request["context"])
-            self.assertNotIn("memories", serialized)
-            self.assertNotIn("capabilities", serialized)
+            prompt = request["llm_instruction"]["prompt"]
+            self.assertEqual(request["constraints"]["llm_role"], "execution_only")
+            self.assertNotIn("context", request)
+            self.assertIn("Bonjour Nora.", prompt)
+            self.assertNotIn("personality", prompt)
+            self.assertNotIn("memories", prompt)
             self.assertFalse(request["constraints"]["llm_may_decide"])
             self.assertFalse(request["constraints"]["llm_may_execute_actions"])
 
-    def test_extra_llm_memory_or_decision_fields_are_rejected(self):
+    def test_extra_llm_memory_or_decision_fields_are_rejected_by_causal_contract(self):
         with TemporaryDirectory() as temporary:
             engine = build_engine(nora_config(Path(temporary)), initialize=True, now=START)
             job_id = engine.receive_user_message("Bonjour Nora.", now=START)["llm_job_id"]
@@ -255,17 +249,16 @@ class SharedLLMEngineTests(unittest.TestCase):
             self.assertEqual(result["action"]["status"], "rejected_unconfirmed_decode")
             self.assertNotIn("action_result", intent["grounding"]["answer_basis"])
 
-    def test_invalid_model_output_never_reaches_nora(self):
+    def test_worker_transports_structured_output_without_behavioral_interpretation(self):
         with TemporaryDirectory() as temporary:
             root = Path(temporary)
             engine = build_engine(nora_config(root), initialize=True, now=START)
-            engine.receive_user_message("Une sortie invalide doit être isolée.", now=START)
-            outgoing = engine.mailbox.export_pending(START)[0]
+            engine.receive_user_message("Une sortie invalide sémantiquement reste une sortie du LLM.", now=START)
+            engine.mailbox.export_pending(START)
             result = worker_for(root, FakeLanguageClient(invalid=True)).process_cycle()[0]
-            self.assertEqual(result["status"], "error")
-            self.assertTrue((root / "runtime/llm-engine/errors" / outgoing.name).exists())
-            self.assertFalse((root / "runtime/llm/incoming" / outgoing.name).exists())
-            self.assertEqual(engine.storage.job(outgoing.stem).status, "exported")
+            self.assertEqual(result["status"], "answered")
+            imported = engine.mailbox.import_replies(engine.process_llm_reply, START)
+            self.assertFalse(imported[0]["accepted"])
 
     def test_source_identity_is_checked_before_generation(self):
         with TemporaryDirectory() as temporary:
@@ -275,8 +268,11 @@ class SharedLLMEngineTests(unittest.TestCase):
             request = {
                 "protocol_version": "2.2", "job_id": "job_forged",
                 "interpreter_id": "projet-iris.interpreter", "subject_id": "iris",
-                "task": "decode_message", "contract_version": "1.0",
-                "context": {}, "trigger": {}, "constraints": {},
+                "task": "decode_message", "contract_version": "1.0", "causal_seq": 1,
+                "llm_instruction": {
+                    "system": "x", "prompt": "x", "schema_name": "decode_message", "temperature": 0.05
+                },
+                "mailbox_proof": "invalid",
             }
             (outgoing / "job_forged.json").write_text(json.dumps(request), encoding="utf-8")
             client = FakeLanguageClient()
@@ -284,7 +280,7 @@ class SharedLLMEngineTests(unittest.TestCase):
             self.assertEqual(result["status"], "error")
             self.assertEqual(client.tasks, [])
 
-    def test_ollama_http_adapter_uses_structured_output(self):
+    def test_ollama_http_adapter_uses_structured_output_and_requested_temperature(self):
         OllamaHandler.bodies = []
         server = ThreadingHTTPServer(("127.0.0.1", 0), OllamaHandler)
         thread = threading.Thread(target=server.serve_forever, daemon=True)
@@ -296,7 +292,7 @@ class SharedLLMEngineTests(unittest.TestCase):
             self.assertIn("qwen3:8b", client.installed_models())
             result = client.generate(
                 task="encode_message", system="system", prompt="prompt",
-                schema={"type": "object"},
+                schema={"type": "object"}, temperature=0.55,
             )
         finally:
             server.shutdown()
@@ -305,6 +301,7 @@ class SharedLLMEngineTests(unittest.TestCase):
         self.assertEqual(result.output["text"], "Réponse structurée locale.")
         body = OllamaHandler.bodies[0]
         self.assertEqual(body["format"], {"type": "object"})
+        self.assertEqual(body["options"]["temperature"], 0.55)
         self.assertFalse(body["stream"])
         self.assertFalse(body["think"])
 
@@ -319,7 +316,7 @@ class SharedLLMEngineTests(unittest.TestCase):
             ))
             result = client.generate(
                 task="encode_message", system="system", prompt="prompt",
-                schema={"type": "object"},
+                schema={"type": "object"}, temperature=0.55,
             )
         finally:
             server.shutdown()
@@ -328,6 +325,7 @@ class SharedLLMEngineTests(unittest.TestCase):
         self.assertEqual(result.format_mode, "json_fallback")
         self.assertEqual(len(GrammarFallbackHandler.bodies), 2)
         self.assertEqual(GrammarFallbackHandler.bodies[1]["format"], "json")
+        self.assertEqual(GrammarFallbackHandler.bodies[1]["options"]["temperature"], 0.55)
 
     def test_v01_migration_copies_history_without_touching_source(self):
         with TemporaryDirectory() as temporary:
@@ -355,24 +353,15 @@ class SharedLLMEngineTests(unittest.TestCase):
             self.assertFalse(intent["grounding"]["answer_basis"]["action_result"]["available"])
             self.assertIn("create_file", str(intent["grounding"]["answer_basis"]["action_result"]))
 
-    def test_nora_rejects_meta_speech_plan_leak(self):
+    def test_bad_surface_is_accepted_then_sent_to_self_perception(self):
         with TemporaryDirectory() as temporary:
             engine = build_engine(nora_config(Path(temporary)), initialize=True, now=START)
-            result = engine.receive_user_message("Bonjour", now=START)
-            decode_job = engine.storage.job(result["llm_job_id"])
-            assert decode_job is not None
-            engine.process_llm_reply(
-                synthetic_reply(decode_job, engine.interpreter.contracts.protocol_version), START
-            )
-            encode_job = next(job for job in engine.storage.jobs() if job.task == "encode_message")
-            reply = synthetic_reply(encode_job, engine.interpreter.contracts.protocol_version)
+            job = self.encode_job(engine, "Bonjour")
+            reply = synthetic_reply(job, engine.interpreter.contracts.protocol_version)
             reply["output"]["text"] = "Saluer Horizon simplement, sans déclarer de proximité profonde."
-            with self.assertRaisesRegex(ValueError, "speech_act_mismatch"):
-                engine.process_llm_reply(reply, START)
-            self.assertEqual(
-                encode_job.request["decision"]["communicative_intent"]["speech_plan"]["surface_realization"]["meta_plan"],
-                "do_not_recite",
-            )
+            result = engine.process_llm_reply(reply, START)
+            self.assertTrue(result["accepted"])
+            self.assertTrue(result["self_perception_job_id"])
 
     def test_requested_anger_is_only_a_communication_performance(self):
         with TemporaryDirectory() as temporary:
@@ -380,7 +369,6 @@ class SharedLLMEngineTests(unittest.TestCase):
             before_keys = set(engine.state_engine.visible_snapshot("state"))
             job = self.encode_job(engine, "Est-ce que tu peux faire semblant d'être en colère ?")
             intent = job.request["decision"]["communicative_intent"]
-            self.assertTrue(intent["performance"]["enabled"])
             self.assertTrue(intent["performance"]["enabled"])
             self.assertEqual(intent["performance"]["style"], "anger")
             self.assertTrue(intent["performance"]["actual_state_unchanged"])
@@ -399,59 +387,34 @@ class SharedLLMEngineTests(unittest.TestCase):
             self.assertIn("n'est pas établie", facts)
             self.assertEqual(intent["content"], [])
 
-    def test_codec_semantic_deviation_is_rejected_before_reaching_nora(self):
-        with TemporaryDirectory() as temporary:
-            engine = build_engine(nora_config(Path(temporary)), initialize=True, now=START)
-            job = self.encode_job(engine, "Quelle est la différence entre toi et un LLM ?")
-            reply = synthetic_reply(job, engine.interpreter.contracts.protocol_version)
-            reply["output"]["text"] = "Je suis une entité consciente et je ressens des émotions authentiques."
-            with self.assertRaisesRegex(ValueError, "unsupported_claim"):
-                engine.process_llm_reply(reply, START)
-            self.assertNotEqual(engine.storage.job(job.job_id).status, "completed")
-
-    def test_shared_worker_regenerates_after_blocking_diagnostics(self):
+    def test_semantic_deviation_is_not_blocked_by_llm_work(self):
         with TemporaryDirectory() as temporary:
             root = Path(temporary)
             engine = build_engine(nora_config(root), initialize=True, now=START)
             self.encode_job(engine, "Quelle est la différence entre toi et un LLM ?")
             self.assertEqual(len(engine.mailbox.export_pending(START)), 1)
-            client = SelfCorrectingClient()
+            client = SinglePassClient("Je suis une entité consciente et je ressens des émotions authentiques.")
             result = worker_for(root, client).process_cycle()[0]
-            imported = engine.mailbox.import_replies(engine.process_llm_reply, START)
             self.assertEqual(result["status"], "answered")
-            self.assertEqual(result["semantic_attempts"], 2)
-            self.assertEqual(client.encode_attempts, 2)
-            self.assertTrue(any("conscience" in item for item in result["rejected_expression_diagnostics"]))
-            self.assertEqual(result["expression_diagnostics"], [])
-            self.assertTrue(imported[0]["accepted"])
+            self.assertEqual(client.encode_attempts, 1)
+            self.assertNotIn("semantic_attempts", result)
+            self.assertNotIn("expression_diagnostics", result)
+            self.assertNotIn("rejected_expression_diagnostics", result)
 
-    def test_expression_diagnostic_failure_never_blocks_valid_encode(self):
-        with TemporaryDirectory() as temporary:
-            root = Path(temporary)
-            engine = build_engine(nora_config(root), initialize=True, now=START)
-            self.encode_job(engine, "Bonjour")
-            self.assertEqual(len(engine.mailbox.export_pending(START)), 1)
-            client = SelfCorrectingClient()
-            with patch("llm_work.worker.expression_violations", side_effect=NameError("diagnostic cassé")):
-                result = worker_for(root, client).process_cycle()[0]
-            self.assertEqual(result["status"], "answered")
-            self.assertTrue(any("diagnostic interne indisponible" in item for item in result["expression_diagnostics"]))
-
-    def test_mock_handles_architecture_regressions(self):
-        scenarios = {
-            "Bonjour": "Bonjour Horizon",
-            "Est-ce que tu peux faire semblant d'être en colère ?": "jouer ce registre",
-            "Quelle est la différence entre toi et un LLM ?": "n'est pas établie",
-            "Sais-tu effectuer des tâches comme créer un fichier ?": "Aucun outil de fichiers",
-        }
-        for message, expected in scenarios.items():
+    def test_mock_roundtrip_remains_operational_without_exact_surface_contract(self):
+        scenarios = [
+            "Bonjour",
+            "Est-ce que tu peux faire semblant d'être en colère ?",
+            "Quelle est la différence entre toi et un LLM ?",
+            "Sais-tu effectuer des tâches comme créer un fichier ?",
+        ]
+        for message in scenarios:
             with self.subTest(message=message), TemporaryDirectory() as temporary:
                 engine = build_engine(nora_config(Path(temporary)), initialize=True, now=START)
                 engine.receive_user_message(message, now=START)
                 result = engine.run_mock_llm(START)
                 self.assertEqual(len(result["outbound"]), 1)
-                self.assertIn(expected, result["outbound"][0]["text"])
-
+                self.assertTrue(result["outbound"][0]["text"].strip())
 
 
 class SemanticFramePrimaryActRepairTests(unittest.TestCase):
