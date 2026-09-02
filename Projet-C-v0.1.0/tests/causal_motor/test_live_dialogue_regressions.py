@@ -158,8 +158,9 @@ class LiveDialogueRegressionTests(unittest.TestCase):
         self.assertEqual(payload["speech_act"], "acknowledge")
         self.assertEqual(payload["relation_to_previous_turn"], "new_turn")
         self.assertEqual(payload["propositions"], [])
-        self.assertEqual(payload["required_novelty"], 0.30)
-        self.assertNotIn("élément nouveau", payload["fallback_text"])
+        self.assertEqual(payload["required_novelty"], 0.0)
+        self.assertNotIn("fallback_text", payload)
+        self.assertFalse(payload["response_targets"]["context_resolution"]["required"])
 
     def test_desire_question_cannot_be_style_performance(self):
         decoded = frame(
