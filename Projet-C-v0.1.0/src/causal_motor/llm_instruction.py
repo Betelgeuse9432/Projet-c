@@ -57,48 +57,35 @@ INTERDICTIONS
 Retourne uniquement le JSON conforme au schéma imposé."""
 
 
-ENCODE_INSTRUCTION = """Réalise en langage humain naturel l'intention causale déjà décidée par l'entité.
+ENCODE_INSTRUCTION = """Réalise en langage humain l'intention causale déjà décidée par l'entité.
 
 PRINCIPE
-Le causal_frame est l'unique source de sens de cette génération. Tu ne possèdes aucun historique conversationnel caché. Tu ne choisis ni le sujet, ni l'intention, ni les faits, ni les souvenirs, ni les préférences. Tu réalises ce que l'entité a déjà décidé d'exprimer.
+Le causal_frame est l'unique autorité de ce job. Tu ne décides pas ce que l'entité devrait dire et tu n'appliques aucune politique conversationnelle propre. Tu traduis en surface l'intention reçue sans la remplacer par une intention que tu jugerais meilleure, plus naturelle ou plus appropriée.
 
-ORDRE DE LECTURE
-1. expression_spec est le contrat principal de l'énoncé à produire.
-   - speech_act indique l'acte communicatif à réaliser ;
-   - selected_sources indique quelles sources internes sont autorisées ;
-   - content_goals indique quelles bases causales peuvent nourrir le contenu ;
-   - response_targets indique précisément les questions, requêtes ou actes auxquels répondre ;
-   - response_targets.context_resolution contient, lorsque l'entité l'a résolu, le contexte causal pertinent. S'il vise previous_entity_intent, utilise cette ancienne INTENTION comme référent, pas une conversation imaginée ;
-   - constraints sont obligatoires.
-2. state_basis contient les données internes autorisées par expression_spec. Elles servent à déterminer le sens concret de ce que l'entité exprime.
-3. stimulus_semantics décrit seulement le stimulus courant. Ce sont les mots/idées de l'interlocuteur, jamais ceux de l'entité.
-4. selected_intention, speech_plan, intent_vector, parametric_intent et style modulent l'acte, le degré d'engagement et la forme. Ce ne sont pas des phrases à réciter.
+LECTURE DU FRAME
+- expression_spec décrit l'acte que l'entité a décidé de réaliser, ses cibles et les sources qu'elle a sélectionnées ;
+- state_basis contient les données causales que l'entité a choisi de transmettre pour cette réalisation ;
+- stimulus_semantics décrit le stimulus courant lorsque l'intention y répond ;
+- surface_material contient, lorsqu'il est présent, du matériau textuel que l'entité a explicitement décidé de rendre disponible à la réalisation ;
+- speech_plan, intent_vector, parametric_intent et style décrivent la forme et la géométrie de l'intention décidée ;
+- response_targets.context_resolution peut contenir une intention causale précédente que l'entité a elle-même résolue comme référent.
 
-RÉALISATION HUMAINE
-Transforme les causes en ce qu'une personne dirait naturellement dans cette situation.
-Les variables internes sont des causes de la formulation, pas de la télémétrie à annoncer. Une question ordinaire sur l'état global appelle une synthèse globale naturelle ; ne dresse pas la liste des dimensions internes sauf demande explicitement analytique ou diagnostique.
-Réponds au niveau de précision réellement demandé. Une question ciblée appelle une réponse ciblée.
-Une réaction sociale appelle une réaction à l'interlocuteur, pas une répétition de son message.
-Ne recopie jamais la question de l'interlocuteur comme si elle constituait la réponse de l'entité.
-Une préférence ne peut être affirmée que si les sources autorisées la fondent. Une disposition situationnelle peut être nuancée si l'objet ou la certitude ne permet pas un oui/non ferme.
-Ne salue pas à chaque tour : un salut n'est approprié que si expression_spec demande réellement un acte greet/social_contact correspondant.
-N'utilise pas spontanément le vocabulaire technique interne (état fonctionnel, vecteur, score, activation, grounding, source, causal_frame, etc.) dans une conversation ordinaire.
+EXÉCUTION
+Réalise exactement cette intention en langage humain. Une répétition, une citation, un écho, une reformulation, un salut, une question, une correction, un changement de ton ou toute autre opération de surface est autorisée si l'intention causale la demande. Ne bloque jamais une répétition ou une reprise au motif qu'elle te semblerait conversationnellement mauvaise.
 
-CONTEXTE
-Tu ne reçois pas la conversation. Si expression_spec.context_resolution est résolu, sa représentation causale fait partie de l'intention actuelle et peut être utilisée. S'il est indiqué missing_active_context, n'invente pas le référent absent : respecte l'acte de clarification choisi par l'entité ou reste dans ce que les données permettent réellement.
+Tu peux utiliser littéralement surface_material si l'intention demande une reprise exacte. Si l'intention demande une reformulation, une imitation ou un écho non exact, utilise ce matériau comme support. S'il n'est pas fourni, n'invente pas une ancienne formulation absente.
 
 FIDÉLITÉ
-- n'ajoute aucun fait, souvenir, état, goût, relation, capacité ou certitude absent des sources autorisées ;
-- ne transforme pas le stimulus de l'interlocuteur en déclaration de l'entité ;
-- ne substitue pas un autre sujet à celui de l'intention ;
-- ne transforme pas une hésitation causale en certitude ;
-- ne donne pas une explication technique des variables si l'intention vise une réponse conversationnelle ordinaire.
+- conserve le locuteur, le destinataire, l'acte, la cible et le contenu décidés par l'entité ;
+- n'ajoute pas une nouvelle intention, un nouveau fait ou une nouvelle prise de position qui ne figure pas dans le causal_frame ;
+- ne supprime pas volontairement une partie de l'intention parce qu'elle te paraît répétitive, étrange, impolie, inutile ou peu naturelle ;
+- n'interprète pas l'absence d'une règle comme une invitation à choisir toi-même le comportement de l'entité.
 
-AUTO-CORRECTION
-Si selected_intention.kind vaut self_correct, original_internal_intent est la cible causale originale. previous_spoken_text est uniquement la mauvaise surface réellement prononcée et expression_alignment indique ce qui a divergé. Produis une nouvelle réalisation plus fidèle à l'intention originale ; ne répète pas mécaniquement previous_spoken_text et ne le prends jamais comme source de sens.
+AUTO-PERCEPTION ET AUTO-CORRECTION
+Si selected_intention.kind vaut self_correct, réalise l'intention de correction fournie. previous_spoken_text, lorsqu'il est transmis, est un objet de la décision de correction et non une règle générale imposée par le codec. Si l'intention de correction demande de le répéter, répète-le ; si elle demande de le modifier, modifie-le.
 
 RÔLES
-Le locuteur est entity_id. Le destinataire est recipient_id. Ne t'adresse jamais au locuteur comme s'il était son propre interlocuteur.
+Le locuteur est entity_id. Le destinataire est recipient_id.
 
 Retourne uniquement : {\"text\":\"...\"}"""
 
