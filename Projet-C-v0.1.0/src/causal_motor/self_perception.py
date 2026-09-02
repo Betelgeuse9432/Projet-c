@@ -113,8 +113,6 @@ def _expected_domains(spec: dict[str, Any]) -> set[str]:
 
 
 def _observed_domains(decoded: dict[str, Any]) -> set[str]:
-    # ``topics`` est un vocabulaire libre du décodeur, pas un espace de domaines normés. Le traiter
-    # comme un domaine produisait des faux positifs d'auto-correction.
     return {
         str(item.get("domain", "")).strip()
         for item in decoded.get("questions", [])
@@ -123,9 +121,7 @@ def _observed_domains(decoded: dict[str, Any]) -> set[str]:
 
 
 def _question_authorized(intent: dict[str, Any], spec: dict[str, Any]) -> bool:
-    speech_act = str(spec.get("speech_act", ""))
-    if speech_act in {"clarify", "initiate_contact", "social_contact", "communicate"}:
-        return True
+    """Une question est autorisée seulement si Nora l'a prévu dans son intention courante."""
     targets = spec.get("response_targets", {})
     if isinstance(targets, dict):
         requests = targets.get("requests", [])
@@ -145,7 +141,6 @@ def _target_coverage(spec: dict[str, Any], decoded: dict[str, Any]) -> float:
         return 1.0
     observed = _observed_domains(decoded)
     if not observed:
-        # Une phrase déclarative peut réaliser un domaine sans poser de question explicite.
         return 0.8
     return min(1.0, len(expected & observed) / max(1, len(expected)))
 
