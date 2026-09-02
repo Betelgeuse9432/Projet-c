@@ -5,10 +5,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from tests.fixtures.legacy_harness import Config
-from tests.fixtures.legacy_harness import build_engine
-from tests.fixtures.synthetic_codec import synthetic_reply
 from causal_motor.self_perception import analyze_expression
+from tests.fixtures.legacy_harness import Config, build_engine
+from tests.fixtures.synthetic_codec import synthetic_reply
 
 ROOT = Path(__file__).resolve().parents[2]
 UTC = timezone.utc
@@ -44,7 +43,7 @@ class V075SelfPerceptionTests(unittest.TestCase):
         encoded = engine.process_llm_reply(encoded_reply, START)
         return received, encode, encoded
 
-    def test_encoded_utterance_is_sent_back_to_decoder_as_self_observation(self):
+    def test_encoded_utterance_is_sent_back_as_stateless_self_observation(self):
         tmp, engine = self.make_engine()
         try:
             _, encode, encoded = self.verbalize_greeting(engine)
@@ -54,8 +53,10 @@ class V075SelfPerceptionTests(unittest.TestCase):
             self.assertEqual(self_job.request["trigger"]["raw_text"], "Salut salut.")
             self.assertEqual(self_job.request["trigger"]["source_encode_job_id"], encode.job_id)
             self.assertFalse(self_job.request["trigger"]["requires_response"])
-            self.assertEqual(self_job.request["context"]["perception_role"], "self_utterance_observation")
-            self.assertEqual(self_job.request["context"]["dialogue_context"], [])
+            self.assertNotIn("context", self_job.request)
+            prompt = self_job.request["llm_instruction"]["prompt"]
+            self.assertIn("Salut salut.", prompt)
+            self.assertIn("self_utterance_observation", prompt)
         finally:
             tmp.cleanup()
 
@@ -110,7 +111,7 @@ class V075SelfPerceptionTests(unittest.TestCase):
         finally:
             tmp.cleanup()
 
-    def test_alignment_detects_unplanned_question_without_forbidding_expression(self):
+    def test_alignment_detects_unplanned_question_without_blocking_codec_execution(self):
         intent = {
             "speech_plan": {
                 "act": "greet",
