@@ -10,11 +10,7 @@ def _text(value: Any, limit: int = 600) -> str:
 
 
 def compact_semantic_frame(decoded: dict[str, Any] | None) -> dict[str, Any]:
-    """Vue sémantique bornée et non récursive d'un décodage linguistique.
-
-    Suffisante pour comparer une intention à un énoncé ou expliquer une ancienne prise
-    de parole, sans réinjecter le contexte complet qui a servi à produire le décodage.
-    """
+    """Vue sémantique bornée et non récursive d'un décodage linguistique."""
     decoded = decoded if isinstance(decoded, dict) else {}
 
     def limited_dict_list(name: str, limit: int) -> list[dict[str, Any]]:
@@ -44,7 +40,6 @@ def compact_semantic_frame(decoded: dict[str, Any] | None) -> dict[str, Any]:
     relation = decoded.get("dialogue_relation", {})
     if not isinstance(relation, dict):
         relation = {}
-
     pragmatics = decoded.get("pragmatics", {})
     if not isinstance(pragmatics, dict):
         pragmatics = {}
@@ -74,14 +69,12 @@ def compact_semantic_frame(decoded: dict[str, Any] | None) -> dict[str, Any]:
 
 
 def compact_answer_basis(basis: dict[str, Any] | None) -> dict[str, Any]:
-    """Réduit les sources internes à une forme bornée utilisable pour la verbalisation."""
     basis = basis if isinstance(basis, dict) else {}
     out: dict[str, Any] = {}
-
     for key, value in basis.items():
         if key == "current_stimulus":
             continue
-        if key in {"current_state", "capabilities", "relationship", "understanding", "desire_state", "evaluation_state", "identity", "self_model", "external_knowledge", "action_result"}:
+        if key in {"current_state", "capabilities", "relationship", "understanding", "desire_state", "evaluation_state", "identity", "self_model", "external_knowledge", "action_result", "initiative", "self_perception"}:
             out[key] = _compact_generic(value, depth=0)
         elif key == "active_goals" and isinstance(value, list):
             out[key] = [_compact_generic(item, depth=0) for item in value[:8]]
@@ -92,14 +85,7 @@ def compact_answer_basis(basis: dict[str, Any] | None) -> dict[str, Any]:
                 "persistent_memories": [_compact_memory(item) for item in memories[:6]],
                 "channel_history": [_compact_dialogue(item) for item in history[-8:]],
             }
-        elif key == "recent_activity" and isinstance(value, dict):
-            dialogue = value.get("dialogue", []) if isinstance(value.get("dialogue"), list) else []
-            decisions = value.get("own_recent_decisions", []) if isinstance(value.get("own_recent_decisions"), list) else []
-            out[key] = {
-                "dialogue": [_compact_dialogue(item) for item in dialogue[-4:]],
-                "own_recent_decisions": [compact_decision_record(item, include_intent_basis=False) for item in decisions[-2:]],
-            }
-        elif key == "recent_behavior" and isinstance(value, dict):
+        elif key in {"recent_activity", "recent_behavior"} and isinstance(value, dict):
             dialogue = value.get("dialogue", []) if isinstance(value.get("dialogue"), list) else []
             decisions = value.get("own_recent_decisions", []) if isinstance(value.get("own_recent_decisions"), list) else []
             out[key] = {
@@ -121,6 +107,29 @@ def compact_answer_basis(basis: dict[str, Any] | None) -> dict[str, Any]:
     return out
 
 
+def _compact_expression_payload(payload: dict[str, Any]) -> dict[str, Any]:
+    """Conserve la spécification causale v2 sans ressusciter une surface historique."""
+    if not payload:
+        return {}
+    result = {
+        "version": _text(payload.get("version"), 40),
+        "speech_act": _text(payload.get("speech_act"), 100),
+        "topic": _text(payload.get("topic"), 120),
+        "recipient": _text(payload.get("recipient"), 120),
+        "selected_sources": [_text(value, 100) for value in payload.get("selected_sources", [])[:8]]
+        if isinstance(payload.get("selected_sources"), list) else [],
+        "content_goals": _compact_generic(payload.get("content_goals", []), depth=0),
+        "response_targets": _compact_generic(payload.get("response_targets", {}), depth=0),
+        "relation_to_previous_turn": _text(payload.get("relation_to_previous_turn"), 120),
+        "required_novelty": round(float(payload.get("required_novelty", 0.0) or 0.0), 6),
+        "evaluation": _compact_generic(payload.get("evaluation"), depth=0),
+        "constraints": _compact_generic(payload.get("constraints", {}), depth=0),
+        "propositions": [],
+        "forbidden_proposition_ids": [],
+    }
+    return result
+
+
 def compact_intent(intent: dict[str, Any] | None, *, include_basis: bool = True) -> dict[str, Any]:
     intent = intent if isinstance(intent, dict) else {}
     plan = intent.get("speech_plan", {}) if isinstance(intent.get("speech_plan"), dict) else {}
@@ -129,19 +138,6 @@ def compact_intent(intent: dict[str, Any] | None, *, include_basis: bool = True)
     provenance = intent.get("expression_provenance", {}) if isinstance(intent.get("expression_provenance"), dict) else {}
     grounding = intent.get("grounding", {}) if isinstance(intent.get("grounding"), dict) else {}
     payload = intent.get("communicative_payload", {}) if isinstance(intent.get("communicative_payload"), dict) else {}
-
-    propositions: list[dict[str, Any]] = []
-    for item in payload.get("propositions", [])[:6] if isinstance(payload.get("propositions"), list) else []:
-        if not isinstance(item, dict):
-            continue
-        propositions.append({
-            "id": _text(item.get("id"), 100),
-            "source": _text(item.get("source"), 100),
-            "content": _text(item.get("content"), 1000),
-            "confidence": round(float(item.get("confidence", 0.0) or 0.0), 6),
-            "anchors": [_text(value, 100) for value in item.get("anchors", [])[:8]] if isinstance(item.get("anchors"), list) else [],
-            "required": bool(item.get("required", True)),
-        })
 
     result: dict[str, Any] = {
         "authority": _text(intent.get("authority"), 120),
@@ -158,27 +154,19 @@ def compact_intent(intent: dict[str, Any] | None, *, include_basis: bool = True)
         },
         "parametric_intent": compact_output_intent_vector(intent.get("parametric_intent", {}), limit=20),
         "recipient": _text(intent.get("recipient"), 120),
-        "semantic_focus": [_text(v, 120) for v in intent.get("semantic_focus", [])[:8]] if isinstance(intent.get("semantic_focus"), list) else [],
-        "communicative_payload": {
-            "version": _text(payload.get("version"), 40),
-            "speech_act": _text(payload.get("speech_act"), 100),
-            "topic": _text(payload.get("topic"), 120),
-            "selected_sources": [_text(value, 100) for value in payload.get("selected_sources", [])[:6]] if isinstance(payload.get("selected_sources"), list) else [],
-            "propositions": propositions,
-            "evaluation": _compact_generic(payload.get("evaluation"), depth=0),
-            "relation_to_previous_turn": _text(payload.get("relation_to_previous_turn"), 120),
-            "required_novelty": round(float(payload.get("required_novelty", 0.0) or 0.0), 6),
-            "previous_output_text": _text(payload.get("previous_output_text"), 1200),
-            "forbidden_proposition_ids": [_text(value, 100) for value in payload.get("forbidden_proposition_ids", [])[:24]] if isinstance(payload.get("forbidden_proposition_ids"), list) else [],
-            "fallback_text": _text(payload.get("fallback_text"), 4000),
-        } if payload else {},
+        "semantic_focus": [_text(v, 120) for v in intent.get("semantic_focus", [])[:8]]
+        if isinstance(intent.get("semantic_focus"), list) else [],
+        "communicative_payload": _compact_expression_payload(payload),
         "speech_plan": {
             "act": _text(plan.get("act"), 120),
             "response_relation": _text(plan.get("response_relation"), 160),
-            "semantic_focus": [_text(v, 120) for v in plan.get("semantic_focus", [])[:8]] if isinstance(plan.get("semantic_focus"), list) else [],
-            "required_meanings": [_text(v, 300) for v in plan.get("required_meanings", [])[:8]] if isinstance(plan.get("required_meanings"), list) else [],
+            "semantic_focus": [_text(v, 120) for v in plan.get("semantic_focus", [])[:8]]
+            if isinstance(plan.get("semantic_focus"), list) else [],
+            "required_meanings": [_text(v, 300) for v in plan.get("required_meanings", [])[:8]]
+            if isinstance(plan.get("required_meanings"), list) else [],
             "conversation_moves": _compact_generic(plan.get("conversation_moves", {}), depth=0),
             "answer_scope": _compact_generic(plan.get("answer_scope", {}), depth=0),
+            "surface_realization": _compact_generic(plan.get("surface_realization", {}), depth=0),
             "length": _text(plan.get("length"), 80),
         },
         "expression_provenance": _compact_generic(provenance, depth=0),
@@ -193,10 +181,6 @@ def compact_intent(intent: dict[str, Any] | None, *, include_basis: bool = True)
                 "recent_dialogue": [_compact_dialogue(item) for item in recent_dialogue[-4:]],
             },
         }
-        # Le stimulus courant est de l'évidence conversationnelle, pas une source interne.
-        # On le conserve donc séparément du grounding factuel. Cette trace est essentielle
-        # pour qu'une réaction sociale et une éventuelle auto-correction restent attachées
-        # au message auquel elles répondent.
         if isinstance(raw_basis.get("current_stimulus"), dict):
             result["stimulus_semantics"] = compact_semantic_frame(raw_basis["current_stimulus"])
     return result
@@ -219,36 +203,15 @@ def compact_decision_record(item: dict[str, Any] | None, *, include_intent_basis
 
 
 def compact_for_encode(intent: dict[str, Any] | None) -> dict[str, Any]:
-    """Paquet minimal autorisé à traverser la frontière entité → encodeur linguistique."""
+    """Compatibilité de compaction : aucune surface historique n'est ajoutée."""
     intent = intent if isinstance(intent, dict) else {}
     result = compact_intent(intent, include_basis=True)
     result.setdefault("grounding", {"answer_basis": {}, "context_only": {}})
     result["grounding"]["context_only"] = {}
 
-    raw_payload = intent.get("communicative_payload", {}) if isinstance(intent.get("communicative_payload"), dict) else {}
-    payload_act = str(raw_payload.get("speech_act", ""))
-    payload_has_propositions = bool(raw_payload.get("propositions"))
-    if raw_payload and (payload_has_propositions or payload_act in {"acknowledge", "social_contact", "initiate_contact", "perform_style"}):
-        result["grounding"]["answer_basis"] = {}
-        result["grounding"]["selected_source_keys"] = [
-            _text(value, 100) for value in raw_payload.get("selected_sources", [])[:6]
-        ] if isinstance(raw_payload.get("selected_sources"), list) else []
-
-    vector = intent.get("intent_vector", {}) if isinstance(intent.get("intent_vector"), dict) else {}
-    needs_stimulus = (
-        max(
-            float(vector.get("creative", 0.0) or 0.0),
-            float(vector.get("clarify", 0.0) or 0.0),
-            float(vector.get("ask", 0.0) or 0.0),
-            float(vector.get("correct", 0.0) or 0.0),
-            float(vector.get("acknowledge", 0.0) or 0.0),
-            float(vector.get("social_contact", 0.0) or 0.0),
-        ) >= 0.35
-        or payload_act in {"acknowledge", "social_contact", "self_correct"}
-    )
     grounding = intent.get("grounding", {}) if isinstance(intent.get("grounding"), dict) else {}
     raw_basis = grounding.get("answer_basis", {}) if isinstance(grounding.get("answer_basis"), dict) else {}
-    if needs_stimulus and isinstance(raw_basis.get("current_stimulus"), dict):
+    if isinstance(raw_basis.get("current_stimulus"), dict):
         result["stimulus_semantics"] = compact_semantic_frame(raw_basis["current_stimulus"])
 
     style = intent.get("style", {}) if isinstance(intent.get("style"), dict) else {}
