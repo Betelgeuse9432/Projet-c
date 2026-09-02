@@ -120,11 +120,23 @@ def _surface_free_intent(intent: dict[str, Any]) -> dict[str, Any]:
     return compact
 
 
+def _primary_speech_act(decoded: dict[str, Any]) -> str:
+    acts = decoded.get("speech_acts", [])
+    if not isinstance(acts, list) or not acts:
+        return ""
+    index = decoded.get("primary_act", 0)
+    if not isinstance(index, int) or not 0 <= index < len(acts):
+        index = 0
+    item = acts[index]
+    return str(item.get("type", "")) if isinstance(item, dict) else ""
+
+
 def _requires_previous_intent(decoded: dict[str, Any]) -> bool:
     """Détermine si le sens courant dépend réellement du contenu du tour précédent.
 
     Être dans la même conversation ne suffit pas. Une nouvelle question explicite reste un nouveau
-    sujet causal même si le décodeur la marque vaguement comme continuation.
+    sujet causal même si le décodeur la marque vaguement comme continuation. Une réaction sociale
+    pure peut viser le tour précédent sans avoir besoin d'en réinjecter le contenu causal.
     """
     relation = decoded.get("dialogue_relation", {})
     relation = dict(relation) if isinstance(relation, dict) else {}
@@ -157,6 +169,8 @@ def _requires_previous_intent(decoded: dict[str, Any]) -> bool:
         if domain == "evaluation" and aspect in {"previous_topic", "previous_turn", "previous_answer"}:
             return True
 
+    if _primary_speech_act(decoded) in {"social_reaction", "thanks", "greeting"}:
+        return False
     return not decoded.get("questions") and relation_type == "follow_up" and target_turn == "previous_assistant"
 
 
