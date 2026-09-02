@@ -157,7 +157,6 @@ def _requires_previous_intent(decoded: dict[str, Any]) -> bool:
         if domain == "evaluation" and aspect in {"previous_topic", "previous_turn", "previous_answer"}:
             return True
 
-    # Une pure ellipse peut n'avoir aucune question structurée mais viser explicitement le tour précédent.
     return not decoded.get("questions") and relation_type == "follow_up" and target_turn == "previous_assistant"
 
 
@@ -291,13 +290,8 @@ def build_communicative_payload(
         "required_novelty": 0.78 if context_resolution["required"] else 0.25,
         "evaluation": evaluation,
         "constraints": {
-            "ground_only_in_selected_sources": True,
-            "do_not_invent_facts_preferences_memories_or_relationships": True,
-            "do_not_recite_internal_variable_names": True,
-            "do_not_copy_interlocutor_as_own_statement": True,
+            "preserve_causal_meaning": True,
         },
-        # Champs historiques gardés vides pour ne pas casser immédiatement les lecteurs de structure.
-        # Ils ne sont jamais une surface à réaliser.
         "propositions": [],
         "forbidden_proposition_ids": [],
     }
