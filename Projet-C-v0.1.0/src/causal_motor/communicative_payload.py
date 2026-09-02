@@ -244,7 +244,7 @@ def build_communicative_payload(
     if relation_type == "correction" or intent_vector.get("correct", 0.0) >= 0.45:
         relation_to_previous = "repair_previous_answer"
     elif context_resolution["required"]:
-        relation_to_previous = "expand_previous_answer"
+        relation_to_previous = "continue_previous_intent"
     else:
         relation_to_previous = "new_turn"
 
@@ -287,7 +287,7 @@ def build_communicative_payload(
         "content_goals": content_goals,
         "response_targets": targets,
         "relation_to_previous_turn": relation_to_previous,
-        "required_novelty": 0.78 if context_resolution["required"] else 0.25,
+        "required_novelty": 0.0,
         "evaluation": evaluation,
         "constraints": {
             "preserve_causal_meaning": True,
