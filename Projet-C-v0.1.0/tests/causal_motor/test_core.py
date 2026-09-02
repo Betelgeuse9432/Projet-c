@@ -253,9 +253,9 @@ class ProjectNTests(unittest.TestCase):
 
         reply = synthetic_reply(encode_job, self.engine.interpreter.contracts.protocol_version)
         reply["output"]["text"] = "Je comprends que tu sois frustré, mais je reste calme."
-        accepted = self.engine.process_llm_reply(reply, START)
-        self.assertTrue(accepted["accepted"])
-        self.assertTrue(accepted["self_perception_job_id"])
+        completed = self.engine.process_llm_reply(reply, START)
+        self.assertEqual(completed["task"], "encode_message")
+        self.assertTrue(completed["self_perception_job_id"])
 
     def test_recent_perroquet_question_explains_observed_exact_echo(self):
         self.engine.storage.add_event(
