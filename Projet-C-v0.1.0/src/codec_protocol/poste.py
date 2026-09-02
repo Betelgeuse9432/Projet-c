@@ -89,8 +89,6 @@ def _strip_surface_from_compact_intent(value: Any) -> Any:
             if isinstance(resolution, dict) and isinstance(resolution.get("target"), dict):
                 nested_target = dict(resolution["target"])
                 nested_target.pop("text", None)
-                # L'intention immédiatement visée est conservée par le parent. Elle n'emporte pas
-                # à son tour son propre ancêtre, sinon le prompt croît récursivement à chaque tour.
                 nested_target.pop("intent", None)
                 resolution["target"] = nested_target or None
                 if resolution.get("status") == "resolved":
@@ -105,12 +103,8 @@ def _strip_surface_from_compact_intent(value: Any) -> Any:
 
 
 def _base_expression_constraints() -> dict[str, bool]:
-    return {
-        "ground_only_in_selected_sources": True,
-        "do_not_invent_facts_preferences_memories_or_relationships": True,
-        "do_not_recite_internal_variable_names": True,
-        "do_not_copy_interlocutor_as_own_statement": True,
-    }
+    """Contraintes de fidélité du codec, sans politique comportementale."""
+    return {"preserve_causal_meaning": True}
 
 
 def _expression_spec(payload: dict[str, Any]) -> dict[str, Any]:
@@ -140,12 +134,10 @@ def _expression_spec(payload: dict[str, Any]) -> dict[str, Any]:
         ])
         clean.setdefault("response_targets", {
             "correction_target": "original_internal_intent",
-            "previous_surface_role": "failed_realization_only",
+            "previous_surface_role": "decision_material",
             "context_resolution": {"required": False, "status": "not_required", "target": None},
         })
-        constraints = _base_expression_constraints()
-        constraints["must_change_failed_surface"] = True
-        clean.setdefault("constraints", constraints)
+        clean.setdefault("constraints", _base_expression_constraints())
 
     targets = clean.get("response_targets")
     if isinstance(targets, dict):
@@ -177,6 +169,30 @@ def _initiative_basis(selected: dict[str, Any], compact_parametric: dict[str, An
         "decision_reason": str(selected.get("reason", "")),
         "active_causal_axes": causal_axes[:16],
     }
+
+
+def _surface_reuse_requested(plan: dict[str, Any], compact_parametric: dict[str, Any]) -> bool:
+    """Vrai uniquement si l'intention de Nora demande elle-même une reprise de surface."""
+    realization = plan.get("surface_realization", {})
+    if isinstance(realization, dict):
+        mirroring = str(realization.get("mirroring", "")).strip().casefold()
+        if mirroring in {"required", "exact", "repeat", "quote", "mirror", "copy"}:
+            return True
+
+    active = compact_parametric.get("active_axes", [])
+    if not isinstance(active, list):
+        return False
+    for item in active:
+        if not isinstance(item, dict):
+            continue
+        if str(item.get("axis", "")) != "discourse.echo":
+            continue
+        try:
+            if float(item.get("activation", 0.0) or 0.0) > 0.0:
+                return True
+        except (TypeError, ValueError):
+            continue
+    return False
 
 
 def causal_frame_from_intent(intent: dict[str, Any]) -> dict[str, Any]:
@@ -224,6 +240,18 @@ def causal_frame_from_intent(intent: dict[str, Any]) -> dict[str, Any]:
         )
 
     stimulus = answer_basis.get("current_stimulus")
+    surface_material: dict[str, Any] = {}
+    if _surface_reuse_requested(plan, compact_parametric):
+        source_text = str(validation.get("source_text", "")).strip()
+        if source_text:
+            surface_material["current_stimulus_text"] = source_text[:4000]
+
+    transported_validation = {
+        key: deepcopy(value)
+        for key, value in validation.items()
+        if key != "source_text"
+    }
+
     return {
         "kind": "communicative_intent",
         "authority": str(intent.get("authority", "causal_core")),
@@ -246,13 +274,15 @@ def causal_frame_from_intent(intent: dict[str, Any]) -> dict[str, Any]:
             if isinstance(plan.get("semantic_focus"), list) else [],
             "conversation_moves": deepcopy(plan.get("conversation_moves", {})),
             "answer_scope": deepcopy(plan.get("answer_scope", {})),
+            "surface_realization": deepcopy(plan.get("surface_realization", {})),
             "length": str(plan.get("length", "")),
         },
         "expression_spec": _expression_spec(payload),
         "selected_sources": selected_sources,
         "state_basis": compacted_basis,
         "stimulus_semantics": compact_semantic_frame(stimulus) if isinstance(stimulus, dict) else {},
-        "validation": deepcopy(validation),
+        "surface_material": surface_material,
+        "validation": transported_validation,
         "style": deepcopy(style),
     }
 
