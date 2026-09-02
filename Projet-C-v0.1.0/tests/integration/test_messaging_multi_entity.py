@@ -6,11 +6,9 @@ from datetime import datetime, timezone, timedelta
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from tests.fixtures.legacy_harness import Config
-from tests.fixtures.legacy_harness import NEngine, build_engine
+from la_poste import MessageRouter
+from tests.fixtures.legacy_harness import Config, NEngine, ProjectNRuntime, build_engine
 from tests.fixtures.synthetic_codec import synthetic_reply
-from la_poste import Channel, MessageRouter
-from tests.fixtures.legacy_harness import ProjectNRuntime
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -95,7 +93,7 @@ class MessagingArchitectureTests(unittest.TestCase):
         with self.assertRaises(PermissionError):
             self.nora.receive_message(MessageEnvelope.from_dict(envelope), now=START)
 
-    def test_community_message_is_delivered_independently_to_all_agents(self):
+    def test_community_message_is_delivered_independently_with_stateless_llm_jobs(self):
         result = self.runtime.publish_human(
             "Bonjour tout le monde.", channel_id="community:main", now=START
         )
@@ -105,13 +103,13 @@ class MessagingArchitectureTests(unittest.TestCase):
         self.assertEqual(len(self.iris.storage.jobs()), 1)
         nora_job = self.nora.storage.jobs()[0]
         iris_job = self.iris.storage.jobs()[0]
-        self.assertEqual(nora_job.request["context"]["channel"], "community:main")
-        self.assertEqual(iris_job.request["context"]["channel"], "community:main")
-        self.assertEqual(nora_job.request["context"]["visibility"], "community")
-        self.assertEqual(iris_job.request["context"]["visibility"], "community")
+        for job in (nora_job, iris_job):
+            self.assertNotIn("context", job.request)
+            self.assertEqual(job.request["trigger"]["channel_id"], "community:main")
+            self.assertEqual(job.request["trigger"]["visibility"], "community")
+            self.assertIn("Bonjour tout le monde.", job.request["llm_instruction"]["prompt"])
 
     def test_community_reply_is_routed_through_visible_channel(self):
-        # Runtime avec Nora seule pour éviter volontairement toute boucle inter-agent en v0.7.
         router = MessageRouter(self.fixture.root / "data/router-nora-only.db")
         runtime = ProjectNRuntime(router, human_id="horizon")
         runtime.register_agent(self.nora)
@@ -139,13 +137,12 @@ class MessagingArchitectureTests(unittest.TestCase):
             confidence=1.0, tags=["banane"], source_event_id=None, at=START,
             visibility="community", channel_id="community:main", source_sender_id="horizon",
         )
-        result = self.runtime.publish_human(
+        self.runtime.publish_human(
             "Quel souvenir as-tu au sujet de la banane ?", channel_id="community:main", now=START
         )
         job = self.nora.storage.jobs()[0]
         assert job is not None
         reply = synthetic_reply(job, self.nora.interpreter.contracts.protocol_version)
-        # Force une requête mémoire claire, indépendamment de l'heuristique du faux codec.
         reply["output"]["speech_acts"] = [{"type": "question", "subtype": "", "target": "assistant"}]
         reply["output"]["primary_act"] = 0
         reply["output"]["questions"] = [{
