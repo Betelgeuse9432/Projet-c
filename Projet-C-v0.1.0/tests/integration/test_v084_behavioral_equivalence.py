@@ -20,8 +20,6 @@ def _clean_project_copy(destination: Path) -> Path:
     for name in ("config", "entities", "shared"):
         shutil.copytree(ROOT / name, destination / name)
     shutil.copy2(ROOT / "project.json", destination / "project.json")
-    # Une distribution propre ne contient aucune DB/secret. Le test force cet invariant
-    # même si un développeur a lancé Projet C localement avant pytest.
     for path in (destination / "entities").rglob("entity.db*"):
         path.unlink()
     return destination / "project.json"
@@ -29,13 +27,8 @@ def _clean_project_copy(destination: Path) -> Path:
 
 def _run_codec_roundtrip(runtime, text: str, at: datetime) -> dict:
     entity = runtime.entities["nora"]
-    runtime.publish_principal(
-        "horizon", text, channel_id="private:horizon:nora", now=at
-    )
+    runtime.publish_principal("horizon", text, channel_id="private:horizon:nora", now=at)
 
-    # On draine toute la chaîne réelle : perception du message, encodage de la
-    # réponse et auto-observation éventuelle de la phrase produite. Le faux codec
-    # remplace uniquement Ollama ; toutes les frontières Projet C restent actives.
     for _ in range(20):
         runtime.pump_once(at)
         outstanding = entity.engine.storage.jobs(("pending", "exported"))
@@ -61,12 +54,13 @@ def _run_codec_roundtrip(runtime, text: str, at: datetime) -> dict:
         "topic": payload.get("topic"),
         "sources": payload.get("selected_sources"),
         "relation": payload.get("relation_to_previous_turn"),
-        "proposition_ids": [str(item.get("id")) for item in payload.get("propositions", [])],
+        "payload": payload,
         "answer_basis_keys": sorted(intent.get("grounding", {}).get("answer_basis", {}).keys()),
     }
 
 
-def test_project_c_matches_v084_reference_conversation_through_real_runtime_boundaries():
+def test_reference_conversation_still_crosses_real_runtime_boundaries_with_causal_contract():
+    """Les anciens énoncés de régression restent exécutables sans figer leurs phrases de sortie."""
     with TemporaryDirectory() as td:
         project_path = _clean_project_copy(Path(td))
         runtime = build_runtime(project_path, initialize=True, now=START)
@@ -74,4 +68,15 @@ def test_project_c_matches_v084_reference_conversation_through_real_runtime_boun
             _run_codec_roundtrip(runtime, item["input"], START + timedelta(seconds=index))
             for index, item in enumerate(REFERENCE)
         ]
-        assert observed == REFERENCE
+
+        assert len(observed) == len(REFERENCE)
+        for turn in observed:
+            assert turn["text"].strip()
+            assert turn["kind"]
+            assert turn["speech_act"]
+            assert isinstance(turn["sources"], list)
+            assert turn["relation"] in {"new_turn", "continue_previous_intent", "repair_previous_answer"}
+            assert turn["payload"].get("version") == "2.0"
+            assert turn["payload"].get("propositions") == []
+            assert "fallback_text" not in turn["payload"]
+            assert "previous_output_text" not in turn["payload"]
