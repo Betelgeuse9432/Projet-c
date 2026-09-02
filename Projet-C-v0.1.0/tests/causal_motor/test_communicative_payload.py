@@ -73,9 +73,9 @@ class CommunicativePayloadTests(unittest.TestCase):
             encode = engine.storage.job(result["next_job_id"]); assert encode is not None
             reply = synthetic_reply(encode, engine.interpreter.contracts.protocol_version)
             reply["output"]["text"] = previous_text
-            accepted = engine.process_llm_reply(reply, START + timedelta(seconds=1))
-            self.assertTrue(accepted["accepted"])
-            self.assertTrue(accepted["self_perception_job_id"])
+            completed = engine.process_llm_reply(reply, START + timedelta(seconds=1))
+            self.assertEqual(completed["task"], "encode_message")
+            self.assertTrue(completed["self_perception_job_id"])
 
     def test_behavior_critique_grounds_recent_behavior_without_canned_answer(self):
         with TemporaryDirectory() as temporary:
