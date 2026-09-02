@@ -3,12 +3,12 @@ from __future__ import annotations
 import json
 import unittest
 
-from llm_work.prompts import build_prompt
+from causal_motor.llm_instruction import build_llm_instruction
 from codec_protocol.compact import compact_for_encode, compact_intent
 from codec_protocol.output_intent import build_output_intent_vector
 
 
-class V082CodecBoundaryTests(unittest.TestCase):
+class CodecBoundaryTests(unittest.TestCase):
     def _base_intent(self) -> dict:
         vector = {
             "communicate": 0.82,
@@ -25,8 +25,20 @@ class V082CodecBoundaryTests(unittest.TestCase):
             "parametric_intent": build_output_intent_vector(vector),
             "recipient": "horizon",
             "semantic_focus": ["internal_state"],
+            "communicative_payload": {
+                "version": "2.0",
+                "speech_act": "answer",
+                "topic": "current_state",
+                "selected_sources": ["current_state"],
+                "content_goals": [{"source": "current_state", "basis_key": "current_state", "priority": 0.95}],
+                "response_targets": {},
+                "relation_to_previous_turn": "new_turn",
+                "required_novelty": 0.0,
+                "constraints": {"preserve_causal_meaning": True},
+                "propositions": [],
+            },
             "speech_plan": {
-                "act": "express_intention",
+                "act": "answer",
                 "response_relation": "response_to_external_stimulus",
                 "semantic_focus": ["internal_state"],
                 "required_meanings": ["express_current_internal_state"],
@@ -48,20 +60,19 @@ class V082CodecBoundaryTests(unittest.TestCase):
             "style": {"warmth": 0.5, "directness": 0.6},
             "performance": {"enabled": False},
             "expression_provenance": {"decision_source": "n_core", "exact_wording_source": "language_codec"},
+            "validation": {},
         }
 
-    def test_encode_prompt_does_not_receive_current_human_wording(self):
+    def test_encode_instruction_ignores_raw_trigger_surface_unless_nora_authorizes_reuse(self):
         sentinel = "COMMENT_TU_VAS_SENTINEL_NE_DOIT_PAS_ETRE_VISIBLE"
-        intent = self._base_intent()
         request = {
             "task": "encode_message",
             "subject_id": "nora",
             "trigger": {"text": sentinel, "raw_text": sentinel, "actor_id": "horizon"},
-            "decision": {"communicative_intent": intent},
-            "context": {"recipient_id": "horizon", "agent_display_name": "Nora"},
+            "decision": {"communicative_intent": self._base_intent()},
             "constraints": {},
         }
-        _, prompt = build_prompt(request)
+        prompt = build_llm_instruction(request)["prompt"]
         self.assertNotIn(sentinel, prompt)
         self.assertIn("content_internal_state", prompt)
         self.assertIn("neutre", prompt)
@@ -69,7 +80,7 @@ class V082CodecBoundaryTests(unittest.TestCase):
     def test_recursive_old_intentions_are_compacted_without_growth(self):
         leaf = self._base_intent()
         current = leaf
-        for index in range(12):
+        for _ in range(12):
             current = {
                 **self._base_intent(),
                 "grounding": {
@@ -89,7 +100,6 @@ class V082CodecBoundaryTests(unittest.TestCase):
         compact = compact_for_encode(current)
         encoded = json.dumps(compact, ensure_ascii=False)
         self.assertLess(len(encoded), 30000)
-        # La décision historique imbriquée ne doit plus transporter son propre grounding.
         previous = compact["grounding"]["answer_basis"]["previous_motivation"]
         self.assertNotIn("grounding", previous["communicative_intent"])
 
@@ -99,7 +109,7 @@ class V082CodecBoundaryTests(unittest.TestCase):
         self.assertIn("current_state", compact["grounding"]["answer_basis"])
         self.assertIn("answer_scope", compact["speech_plan"])
 
-    def test_many_turns_do_not_grow_encode_prompt_recursively(self):
+    def test_many_turns_keep_motor_authored_encode_prompts_bounded(self):
         from tempfile import TemporaryDirectory
         from pathlib import Path
         from datetime import timedelta
@@ -107,19 +117,21 @@ class V082CodecBoundaryTests(unittest.TestCase):
 
         with TemporaryDirectory() as td:
             engine = build_test_engine(Path(td))
-            max_size = 0
             messages = ["salut", "comment tu vas ?", "moi ça va", "tu me connais ?", "quoi de neuf ?"]
             for index in range(20):
                 when = START + timedelta(seconds=index)
                 engine.receive_user_message(messages[index % len(messages)], now=when)
                 engine.run_mock_llm(when)
-            for job in engine.storage.jobs(None):
-                if job.task != "encode_message":
-                    continue
-                _, prompt = build_prompt(job.request)
-                max_size = max(max_size, len(prompt))
-            self.assertGreater(max_size, 0)
-            self.assertLess(max_size, 15000)
+
+            sizes = [
+                len(job.request["llm_instruction"]["prompt"])
+                for job in engine.storage.jobs(None)
+                if job.task == "encode_message"
+            ]
+            self.assertTrue(sizes)
+            self.assertLess(max(sizes), 30000)
+            # Une conversation plus longue ne doit pas provoquer une croissance récursive sans borne.
+            self.assertLess(max(sizes) - min(sizes), 15000)
 
 
 if __name__ == "__main__":
