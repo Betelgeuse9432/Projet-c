@@ -81,6 +81,12 @@ def _fine_expected_acts(intent: dict[str, Any]) -> set[str]:
     return result
 
 
+def _may_ask_question(intent: dict[str, Any]) -> bool:
+    plan = intent.get("speech_plan", {}) if isinstance(intent.get("speech_plan"), dict) else {}
+    moves = plan.get("conversation_moves", {}) if isinstance(plan.get("conversation_moves"), dict) else {}
+    return bool(moves.get("may_ask_question", False))
+
+
 def _expected_primary_acts(intent: dict[str, Any], spec: dict[str, Any]) -> set[str]:
     speech_act = str(spec.get("speech_act", "")).strip()
     if speech_act in _SPEECH_ACT_EXPECTATIONS:
@@ -97,6 +103,8 @@ def _expected_primary_acts(intent: dict[str, Any], spec: dict[str, Any]) -> set[
             plan_act = str(plan.get("act", "")).strip()
             result = set(_SPEECH_ACT_EXPECTATIONS.get(plan_act, _SPEECH_ACT_EXPECTATIONS["communicate"]))
     result.update(_fine_expected_acts(intent))
+    if not _may_ask_question(intent):
+        result.discard("question")
     return result
 
 
@@ -130,9 +138,7 @@ def _question_authorized(intent: dict[str, Any], spec: dict[str, Any]) -> bool:
             for item in requests
         ):
             return True
-    plan = intent.get("speech_plan", {}) if isinstance(intent.get("speech_plan"), dict) else {}
-    moves = plan.get("conversation_moves", {}) if isinstance(plan.get("conversation_moves"), dict) else {}
-    return bool(moves.get("may_ask_question", False))
+    return _may_ask_question(intent)
 
 
 def _target_coverage(spec: dict[str, Any], decoded: dict[str, Any]) -> float:
