@@ -6,11 +6,10 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from tests.fixtures.legacy_harness import Config
 from causal_motor.definitions import ModelDefinition
-from tests.fixtures.legacy_harness import build_engine
-from tests.fixtures.synthetic_codec import synthetic_reply
 from causal_motor.transforms import latent_from_visible, visible_from_latent
+from tests.fixtures.legacy_harness import Config, build_engine
+from tests.fixtures.synthetic_codec import synthetic_reply
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -81,7 +80,7 @@ class ProjectNTests(unittest.TestCase):
         rebuilt = build_engine(self.fixture.config_path)
         self.assertAlmostEqual(rebuilt.state_engine.visible_snapshot("state")["arousal"], relaxed)
 
-    def test_message_creates_nora_bound_decode_job(self):
+    def test_message_creates_nora_bound_stateless_decode_job(self):
         result = self.engine.receive_user_message("Bonjour Nora, testons ce système.", now=START)
         job = self.engine.storage.job(result["llm_job_id"])
         self.assertIsNotNone(job)
@@ -89,11 +88,10 @@ class ProjectNTests(unittest.TestCase):
         self.assertEqual(job.request["subject_id"], "nora")
         self.assertEqual(job.request["interpreter_id"], "projet-n.nora.interpreter")
         self.assertEqual(job.task, "decode_message")
-        self.assertEqual(job.request["context"]["channel"], "private:horizon:nora")
-        self.assertEqual(job.request["context"]["visibility"], "private")
-        self.assertNotIn("personality", job.request["context"])
-        self.assertNotIn("state", job.request["context"])
-
+        self.assertNotIn("context", job.request)
+        self.assertEqual(job.request["trigger"]["channel_id"], "private:horizon:nora")
+        self.assertEqual(job.request["trigger"]["visibility"], "private")
+        self.assertIn("Bonjour Nora, testons ce système.", job.request["llm_instruction"]["prompt"])
 
     def test_short_non_greeting_is_repaired_by_core_policy(self):
         result = self.engine.receive_user_message("caca ?", now=START)
@@ -240,7 +238,7 @@ class ProjectNTests(unittest.TestCase):
         accepted = self.engine.process_llm_reply(echo_reply, START)
         self.assertEqual(accepted["task"], "encode_message")
 
-    def test_social_reply_cannot_invent_horizon_frustration(self):
+    def test_social_reply_mismatch_is_owned_by_nora_self_perception_not_codec_gate(self):
         result = self.engine.receive_user_message("tu te fous de ma gueule", now=START)
         decode_job = self.engine.storage.job(result["llm_job_id"])
         assert decode_job is not None
@@ -251,13 +249,13 @@ class ProjectNTests(unittest.TestCase):
         assert encode_job is not None
         intent = encode_job.request["decision"]["communicative_intent"]
         self.assertIn("recent_behavior", intent["grounding"]["answer_basis"])
+        self.assertFalse(intent["speech_plan"]["conversation_moves"]["may_disclose_internal_state"])
 
-        plan = intent["speech_plan"]
-        self.assertFalse(plan["conversation_moves"]["may_disclose_internal_state"])
         reply = synthetic_reply(encode_job, self.engine.interpreter.contracts.protocol_version)
         reply["output"]["text"] = "Je comprends que tu sois frustré, mais je reste calme."
-        with self.assertRaisesRegex(ValueError, "violation du paquet communicatif"):
-            self.engine.process_llm_reply(reply, START)
+        accepted = self.engine.process_llm_reply(reply, START)
+        self.assertTrue(accepted["accepted"])
+        self.assertTrue(accepted["self_perception_job_id"])
 
     def test_recent_perroquet_question_explains_observed_exact_echo(self):
         self.engine.storage.add_event(
@@ -284,18 +282,25 @@ class ProjectNTests(unittest.TestCase):
         self.assertIn("recent_behavior", intent["grounding"]["answer_basis"])
         self.assertGreater(intent["grounding"]["source_relevance"]["recent_behavior"], 0.3)
 
-    def test_decode_job_receives_read_only_recent_dialogue_context(self):
+    def test_decode_job_keeps_prior_dialogue_inside_nora_not_llm_instruction(self):
         self.engine.receive_user_message("Bonjour Nora.", now=START)
         self.engine.run_mock_llm(START)
         message = self.engine.storage.outbound_messages(undelivered_only=True)[0]
+        previous_surface = message["text"]
         self.engine.deliver_message(message["message_id"], START + timedelta(seconds=1))
         result = self.engine.receive_user_message("Et maintenant ?", now=START + timedelta(seconds=2))
         job = self.engine.storage.job(result["llm_job_id"])
         assert job is not None
-        context = job.request["context"]
-        self.assertEqual(context["dialogue_context_role"], "read_only_disambiguation")
-        self.assertTrue(any(item["text"] == "Bonjour Nora." for item in context["dialogue_context"]))
-        self.assertFalse(any(item["text"] == "Et maintenant ?" for item in context["dialogue_context"]))
+        self.assertNotIn("context", job.request)
+        prompt = job.request["llm_instruction"]["prompt"]
+        self.assertIn("Et maintenant ?", prompt)
+        self.assertNotIn("Bonjour Nora.", prompt)
+        self.assertNotIn(previous_surface, prompt)
+        history = self.engine.storage.recent_dialogue(
+            "horizon", limit=8, before_event_id=int(job.request["trigger"]["event_id"]),
+            channel_id="private:horizon:nora",
+        )
+        self.assertTrue(any(item["text"] == "Bonjour Nora." for item in history))
 
     def test_history_recall_survives_restart_without_becoming_persistent_memory(self):
         self.engine.receive_user_message("pipi caca prout boudin gnahgnahgnah", now=START)
@@ -349,8 +354,6 @@ class ProjectNTests(unittest.TestCase):
         self.assertTrue(all(job.status == "completed" for job in self.engine.storage.jobs()))
 
     def test_silence_is_a_missed_expectation_not_a_bare_timer(self):
-        # L'attente est créée explicitement par une intention qui demande une réponse ;
-        # un message entrant n'implique plus structurellement que Nora en crée une.
         message_id = self.engine.storage.queue_outbound(
             "Tu peux préciser ?", "clarification", START, actor_id="horizon",
             expect_reply=True, expectation_importance=0.7,
