@@ -50,9 +50,9 @@ class V042RegressionTests(unittest.TestCase):
 
         bad = synthetic_reply(encode_job, self.engine.interpreter.contracts.protocol_version)
         bad["output"]["text"] = "Bonjour, comment puis-je t'aider ?"
-        accepted = self.engine.process_llm_reply(bad, START)
-        self.assertTrue(accepted["accepted"])
-        self.assertTrue(accepted["self_perception_job_id"])
+        completed = self.engine.process_llm_reply(bad, START)
+        self.assertEqual(completed["task"], "encode_message")
+        self.assertTrue(completed["self_perception_job_id"])
 
     def test_why_do_you_want_to_help_reads_previous_core_decision(self):
         self.engine.receive_user_message("yo", now=START)
@@ -87,9 +87,9 @@ class V042RegressionTests(unittest.TestCase):
 
         bad = synthetic_reply(encode_job, self.engine.interpreter.contracts.protocol_version)
         bad["output"]["text"] = "C'est amusant, mais je suis plutôt calme et ma tension est faible."
-        accepted = self.engine.process_llm_reply(bad, START)
-        self.assertTrue(accepted["accepted"])
-        self.assertTrue(accepted["self_perception_job_id"])
+        completed = self.engine.process_llm_reply(bad, START)
+        self.assertEqual(completed["task"], "encode_message")
+        self.assertTrue(completed["self_perception_job_id"])
 
 
 if __name__ == "__main__":
