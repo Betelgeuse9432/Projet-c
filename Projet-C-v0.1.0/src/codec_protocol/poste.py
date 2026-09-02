@@ -103,12 +103,11 @@ def _strip_surface_from_compact_intent(value: Any) -> Any:
 
 
 def _base_expression_constraints() -> dict[str, bool]:
-    """Contraintes de fidélité du codec, sans politique comportementale."""
     return {"preserve_causal_meaning": True}
 
 
 def _expression_spec(payload: dict[str, Any]) -> dict[str, Any]:
-    """Vue transportable de ce que l'entité veut exprimer, jamais d'une phrase à produire."""
+    """Vue transportable de ce que l'entité veut exprimer, sans politique de conversation."""
     clean = deepcopy(payload)
     for key in ("propositions", "fallback_text", "previous_output_text", "forbidden_proposition_ids"):
         clean.pop(key, None)
@@ -125,7 +124,7 @@ def _expression_spec(payload: dict[str, Any]) -> dict[str, Any]:
             "dialogue_relation": {"type": "new_topic", "target_turn": "none"},
             "context_resolution": {"required": False, "status": "not_required", "target": None},
         })
-        clean.setdefault("constraints", _base_expression_constraints())
+        clean["constraints"] = _base_expression_constraints()
     elif speech_act == "self_correct":
         clean["version"] = "2.0"
         clean.setdefault("selected_sources", ["self_perception"])
@@ -137,7 +136,9 @@ def _expression_spec(payload: dict[str, Any]) -> dict[str, Any]:
             "previous_surface_role": "decision_material",
             "context_resolution": {"required": False, "status": "not_required", "target": None},
         })
-        clean.setdefault("constraints", _base_expression_constraints())
+        clean["constraints"] = _base_expression_constraints()
+    else:
+        clean["constraints"] = _base_expression_constraints()
 
     targets = clean.get("response_targets")
     if isinstance(targets, dict):
@@ -171,27 +172,18 @@ def _initiative_basis(selected: dict[str, Any], compact_parametric: dict[str, An
     }
 
 
-def _surface_reuse_requested(plan: dict[str, Any], compact_parametric: dict[str, Any]) -> bool:
-    """Vrai uniquement si l'intention de Nora demande elle-même une reprise de surface."""
-    realization = plan.get("surface_realization", {})
-    if isinstance(realization, dict):
-        mirroring = str(realization.get("mirroring", "")).strip().casefold()
-        if mirroring in {"required", "exact", "repeat", "quote", "mirror", "copy"}:
-            return True
-
+def _surface_reuse_requested(compact_parametric: dict[str, Any]) -> bool:
+    """La surface brute n'est transmise que si Nora a activé causalement discourse.echo."""
     active = compact_parametric.get("active_axes", [])
     if not isinstance(active, list):
         return False
     for item in active:
-        if not isinstance(item, dict):
-            continue
-        if str(item.get("axis", "")) != "discourse.echo":
+        if not isinstance(item, dict) or str(item.get("axis", "")) != "discourse.echo":
             continue
         try:
-            if float(item.get("activation", 0.0) or 0.0) > 0.0:
-                return True
+            return float(item.get("activation", 0.0) or 0.0) > 0.0
         except (TypeError, ValueError):
-            continue
+            return False
     return False
 
 
@@ -241,7 +233,7 @@ def causal_frame_from_intent(intent: dict[str, Any]) -> dict[str, Any]:
 
     stimulus = answer_basis.get("current_stimulus")
     surface_material: dict[str, Any] = {}
-    if _surface_reuse_requested(plan, compact_parametric):
+    if _surface_reuse_requested(compact_parametric):
         source_text = str(validation.get("source_text", "")).strip()
         if source_text:
             surface_material["current_stimulus_text"] = source_text[:4000]
@@ -249,7 +241,13 @@ def causal_frame_from_intent(intent: dict[str, Any]) -> dict[str, Any]:
     transported_validation = {
         key: deepcopy(value)
         for key, value in validation.items()
-        if key != "source_text"
+        if key not in {
+            "source_text",
+            "require_followup_progression",
+            "forbid_unsolicited_offer",
+            "forbid_unsolicited_state_report",
+            "forbid_ungrounded_user_emotion",
+        }
     }
 
     return {
@@ -272,9 +270,6 @@ def causal_frame_from_intent(intent: dict[str, Any]) -> dict[str, Any]:
             "response_relation": str(plan.get("response_relation", "")),
             "semantic_focus": [str(value) for value in plan.get("semantic_focus", [])[:8]]
             if isinstance(plan.get("semantic_focus"), list) else [],
-            "conversation_moves": deepcopy(plan.get("conversation_moves", {})),
-            "answer_scope": deepcopy(plan.get("answer_scope", {})),
-            "surface_realization": deepcopy(plan.get("surface_realization", {})),
             "length": str(plan.get("length", "")),
         },
         "expression_spec": _expression_spec(payload),
