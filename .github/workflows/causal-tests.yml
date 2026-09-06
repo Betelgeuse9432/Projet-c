@@ -20,6 +20,6 @@ jobs:
           cache: pip
           cache-dependency-path: Projet-C-v0.1.0/pyproject.toml
       - name: Install
-        run: python -m pip install -e '.[dev]'
+        run: python -m pip install pytest && python -m pip install -e .
       - name: Causal motor tests
         run: python -m pytest -q tests/causal_motor
