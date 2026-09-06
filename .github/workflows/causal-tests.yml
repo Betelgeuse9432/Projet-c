@@ -1,0 +1,25 @@
+name: Causal motor tests
+
+on:
+  push:
+    branches: [main, fix/causal-dynamics-v0.1]
+  pull_request:
+
+jobs:
+  causal-motor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: Projet-C-v0.1.0
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: Projet-C-v0.1.0/pyproject.toml
+      - name: Install
+        run: python -m pip install -e '.[dev]'
+      - name: Causal motor tests
+        run: python -m pytest -q tests/causal_motor
