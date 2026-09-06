@@ -31,22 +31,20 @@ class CausalDynamicsV3Tests(unittest.TestCase):
         return tmp, build_engine(config, initialize=True, now=START)
 
     @staticmethod
-    def drain(engine, now):
-        first_processed = None
-        rounds = 0
-        while engine.storage.has_open_llm_jobs():
-            rounds += 1
-            if rounds > 20:
-                raise AssertionError("boucle codec > 20 jobs")
-            job = engine.storage.job(engine.storage.causal_head_job_id())
-            if job is None:
-                raise AssertionError("job causal absent")
-            processed = engine.process_llm_reply(
-                synthetic_reply(job, engine.interpreter.contracts.protocol_version), now
-            )
-            if first_processed is None:
-                first_processed = processed
-        return first_processed or {}
+    def process_decode_and_close_expression(engine, received, now):
+        job = engine.storage.job(received["llm_job_id"])
+        if job is None:
+            raise AssertionError("job de décodage absent")
+        processed = engine.process_llm_reply(
+            synthetic_reply(job, engine.interpreter.contracts.protocol_version), now
+        )
+        # Ce test vise exclusivement la transition état/appraisal. L'encodage synthétique
+        # répété serait correctement rejeté par les gardes anti-perroquet, ce qui brouillerait
+        # la mesure d'habituation avec une responsabilité de la couche d'expression.
+        next_job_id = processed.get("next_job_id")
+        if next_job_id:
+            engine.storage.reject_job(str(next_job_id), "fermeture contrôlée du probe de dynamique", now)
+        return processed
 
     def test_repeated_question_damps_interest_and_eventually_reduces_it(self):
         tmp, engine = self.make_engine()
@@ -59,7 +57,7 @@ class CausalDynamicsV3Tests(unittest.TestCase):
                 before = engine.state_engine.visible_snapshot("state")
                 received = engine.receive_user_message("comment tu vas ?", now=now)
                 self.assertTrue(received["llm_job_id"])
-                first = self.drain(engine, now)
+                first = self.process_decode_and_close_expression(engine, received, now)
                 after = engine.state_engine.visible_snapshot("state")
                 interest_after.append(float(after["interest"]))
                 interest_responses.append(float(after["interest"]) - float(before["interest"]))
