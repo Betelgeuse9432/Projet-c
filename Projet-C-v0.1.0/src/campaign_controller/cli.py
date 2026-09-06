@@ -13,6 +13,12 @@ from .core import (
     verify_campaign,
 )
 from .machine import collect_machine_profile
+from .notifications import (
+    NotificationError,
+    discover_chat_ids,
+    send_test_notification,
+    try_notify_failed,
+)
 
 
 def _load_config(args: argparse.Namespace) -> CampaignConfig:
@@ -49,6 +55,18 @@ def build_parser() -> argparse.ArgumentParser:
     doctor = sub.add_parser("doctor", help="inspecter la machine sans lancer de campagne")
     doctor.add_argument("--config", required=True)
 
+    notify_test = sub.add_parser(
+        "notify-test", help="envoyer un message Telegram de test"
+    )
+    notify_test.add_argument("--config", required=True)
+    notify_test.add_argument("--campaign-id", help="remplace campaign_id du JSON")
+
+    discover = sub.add_parser(
+        "telegram-discover",
+        help="lister les chat_id vus par le bot après lui avoir envoyé un message",
+    )
+    discover.add_argument("--config", required=True)
+
     return parser
 
 
@@ -69,10 +87,37 @@ def main(argv: list[str] | None = None) -> int:
             )
             return 0
 
+        if args.command == "telegram-discover":
+            _print(discover_chat_ids(args.config))
+            return 0
+
         config = _load_config(args)
 
         if args.command == "start":
-            state = CampaignController(config).run()
+            try:
+                state = CampaignController(config).run()
+            except BaseException as exc:
+                try:
+                    state = load_status(config)
+                except Exception:
+                    state = {
+                        "campaign_id": config.campaign_id,
+                        "state": "FAILED",
+                        "error": f"{type(exc).__name__}: {exc}",
+                    }
+                notification = try_notify_failed(
+                    config.source_path,
+                    config.campaign_id,
+                    state,
+                    exc,
+                )
+                if not notification.get("sent") and notification.get("reason") != "telegram_disabled":
+                    print(
+                        "Avertissement notification Telegram: "
+                        f"{notification.get('error') or notification.get('reason')}",
+                        file=sys.stderr,
+                    )
+                raise
             _print(state)
             return 0
 
@@ -96,9 +141,13 @@ def main(argv: list[str] | None = None) -> int:
             _print(report)
             return 0 if report["ok"] else 2
 
+        if args.command == "notify-test":
+            _print(send_test_notification(config.source_path, config.campaign_id))
+            return 0
+
         parser.error("commande inconnue")
         return 2
-    except (ControllerError, OSError, ValueError, json.JSONDecodeError) as exc:
+    except (ControllerError, NotificationError, OSError, ValueError, json.JSONDecodeError) as exc:
         print(f"Erreur contrôleur campagne: {exc}", file=sys.stderr)
         return 2
 
