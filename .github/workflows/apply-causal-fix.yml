@@ -1,0 +1,50 @@
+name: Apply causal dynamics fix
+
+on:
+  push:
+    branches: [fix/causal-dynamics-v0.1]
+
+permissions:
+  contents: write
+
+jobs:
+  patch-engine:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Apply exact engine corrections
+        shell: python
+        run: |
+          from pathlib import Path
+
+          path = Path('Projet-C-v0.1.0/src/causal_motor/engine.py')
+          text = path.read_text(encoding='utf-8')
+
+          old_presence = '''                        "arousal": 0.04, "attention": 0.12, "social_need": -0.14,\n                        "loneliness": -0.10, "satisfaction": satisfaction, "surprise": 0.04,\n'''
+          new_presence = '''                        "arousal": 0.04, "attention": 0.12, "social_need": -0.14,\n                        # Ne pas pousser loneliness sur la borne logit proche de zéro : sinon\n                        # sa relaxation visible vers le baseline devient artificiellement quasi figée.\n                        "loneliness": -0.04, "satisfaction": satisfaction, "surprise": 0.04,\n'''
+
+          old_goal = '''        relationship_goal = f"relationship_{actor_id}"\n        if self.storage.goal_exists(relationship_goal):\n            self.storage.update_goal(\n                relationship_goal,\n                progress_delta=0.0012 * signals["social_warmth"] * signals["salience"],\n                urgency_delta=0.001 * (signals["goal_relevance"] - 0.5),\n                at=now,\n            )\n'''
+          new_goal = '''        relationship_goal = f"relationship_{actor_id}"\n        if self.storage.goal_exists(relationship_goal):\n            # Un contact n'est pas automatiquement un progrès relationnel. La chaleur aide,\n            # la menace nuit, et une interaction socialement neutre ne doit pas distribuer\n            # mécaniquement un epsilon positif à l'objectif.\n            relationship_signal = (\n                signals["social_warmth"]\n                - 0.65 * signals["threat"]\n                - 0.30\n            )\n            self.storage.update_goal(\n                relationship_goal,\n                progress_delta=0.0012 * relationship_signal * signals["salience"],\n                urgency_delta=0.001 * (signals["goal_relevance"] - 0.5),\n                at=now,\n            )\n'''
+
+          if text.count(old_presence) != 1:
+              raise SystemExit(f'Bloc message_presence inattendu: occurrences={text.count(old_presence)}')
+          if text.count(old_goal) != 1:
+              raise SystemExit(f'Bloc objectif relationnel inattendu: occurrences={text.count(old_goal)}')
+
+          text = text.replace(old_presence, new_presence).replace(old_goal, new_goal)
+          path.write_text(text, encoding='utf-8', newline='\n')
+      - name: Commit corrected engine
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Projet-C-v0.1.0/src/causal_motor/engine.py
+          git diff --cached --check
+          git diff --cached --quiet && exit 0
+          git commit -m "Corrige privation sociale et progression relationnelle"
+          git push origin HEAD:fix/causal-dynamics-v0.1
