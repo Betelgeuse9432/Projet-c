@@ -133,6 +133,11 @@ class StateResponseEngine:
         sociability = _clamp(personality.get("sociability", 0.5))
 
         effective_repetition = _clamp(0.72 * repetition + 0.28 * repetition_saturation)
+        # L'habituation n'est pas un simple malus additionnel. À mesure qu'un stimulus devient
+        # familier par répétition, sa capacité à produire de la curiosité et de l'intérêt neuf
+        # doit elle-même diminuer. Ce gain borné conserve au moins 10 % de sensibilité pour
+        # éviter de rendre l'entité aveugle à un message répété mais potentiellement important.
+        habituation_gate = max(0.10, 1.0 - 0.90 * effective_repetition)
         friendly_teasing = teasing * (0.25 + 0.75 * familiarity) * (1.0 - 0.75 * threat)
         playful_fit = (0.35 + 0.35 * humor_trait + 0.30 * playful_trait)
         fatigue_damping = 1.0 - 0.55 * fatigue
@@ -159,11 +164,14 @@ class StateResponseEngine:
         )
 
         curiosity_gain = (0.55 + 0.45 * curiosity_trait) * (0.55 + 0.45 * novelty_trait)
-        interest = (
+        stimulus_interest = (
             0.075 * novelty * curiosity_gain
             + 0.040 * information * curiosity_gain
             + 0.022 * ambiguity * curiosity_trait
-            - 0.050 * effective_repetition
+        )
+        interest = (
+            habituation_gate * stimulus_interest
+            - 0.065 * effective_repetition
             - 0.030 * fatigue
         )
 
@@ -174,6 +182,7 @@ class StateResponseEngine:
             + 0.020 * warmth * relation_warmth
             - 0.035 * fatigue
             - 0.025 * cognitive_load
+            - 0.018 * effective_repetition
         )
 
         playfulness_activation = (
@@ -217,11 +226,19 @@ class StateResponseEngine:
             + 0.12 * max(0.0, amusement)
         ) * (0.72 + 0.28 * (1.0 - stability))
 
+        curiosity_activation = (
+            habituation_gate * (
+                0.045 * novelty * curiosity_gain
+                + 0.030 * ambiguity * curiosity_trait
+            )
+            - 0.015 * effective_repetition
+        )
+
         return {
             "valence": valence,
             "arousal": arousal,
             "attention": 0.040 * salience + 0.035 * max(0.0, interest) - 0.020 * confusion,
-            "curiosity_activation": 0.045 * novelty * curiosity_gain + 0.030 * ambiguity * curiosity_trait,
+            "curiosity_activation": curiosity_activation,
             "uncertainty": 0.070 * ambiguity + 0.35 * max(0.0, confusion),
             "surprise": 0.085 * novelty * (1.0 - 0.45 * effective_repetition),
             "safety": -0.085 * threat + 0.015 * warmth * relation_safety,
