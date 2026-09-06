@@ -1,0 +1,27 @@
+{
+  "campaign_id": "smoke-local",
+  "root_dir": "../runtime/campaigns",
+  "working_directory": "..",
+  "command": [
+    "{python}",
+    "tools/campaign_smoke_worker.py",
+    "--seed",
+    "{seed}",
+    "--output",
+    "{run_dir}",
+    "--iterations",
+    "400000"
+  ],
+  "seed_start": 1000000,
+  "fixed_workers": null,
+  "calibration": {
+    "enabled": true,
+    "candidates": "auto",
+    "rounds": 1,
+    "max_workers": null
+  },
+  "run_timeout_seconds": null,
+  "min_free_disk_gb": 2.0,
+  "max_consecutive_failures": 20,
+  "environment": {}
+}
