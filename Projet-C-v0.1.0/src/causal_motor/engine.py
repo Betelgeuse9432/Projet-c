@@ -191,7 +191,9 @@ class CausalEngine:
                 self.state_engine.apply_impulses(
                     {
                         "arousal": 0.04, "attention": 0.12, "social_need": -0.14,
-                        "loneliness": -0.10, "satisfaction": satisfaction, "surprise": 0.04,
+                        # Ne pas pousser loneliness sur la borne logit proche de zéro : sinon
+                        # sa relaxation visible vers le baseline devient artificiellement quasi figée.
+                        "loneliness": -0.04, "satisfaction": satisfaction, "surprise": 0.04,
                     },
                     now, reason="message_presence", event_id=event_id,
                 )
@@ -400,9 +402,17 @@ class CausalEngine:
         )
         relationship_goal = f"relationship_{actor_id}"
         if self.storage.goal_exists(relationship_goal):
+            # Un contact n'est pas automatiquement un progrès relationnel. La chaleur aide,
+            # la menace nuit, et une interaction socialement neutre ne doit pas distribuer
+            # mécaniquement un epsilon positif à l'objectif.
+            relationship_signal = (
+                signals["social_warmth"]
+                - 0.65 * signals["threat"]
+                - 0.30
+            )
             self.storage.update_goal(
                 relationship_goal,
-                progress_delta=0.0012 * signals["social_warmth"] * signals["salience"],
+                progress_delta=0.0012 * relationship_signal * signals["salience"],
                 urgency_delta=0.001 * (signals["goal_relevance"] - 0.5),
                 at=now,
             )
