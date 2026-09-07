@@ -44,6 +44,21 @@ if ! command -v systemctl >/dev/null 2>&1; then
   exit 2
 fi
 
+# Barrière de sécurité: le test doit viser explicitement le worker smoke versionné.
+"$VENV/bin/python" - "$CONFIG" <<'PY'
+import json
+import sys
+
+with open(sys.argv[1], encoding="utf-8") as handle:
+    raw = json.load(handle)
+command = raw.get("command") or []
+if not any(str(part).replace("\\", "/").endswith("tools/campaign_smoke_worker.py") for part in command):
+    raise SystemExit(
+        "REFUS: le test destructif n'est autorisé que si la commande utilise "
+        "tools/campaign_smoke_worker.py"
+    )
+PY
+
 read_state() {
   "$VENV/bin/project-c-campaign" status --config "$CONFIG"
 }
@@ -92,14 +107,7 @@ if [[ "$STATE" != "RUNNING" ]]; then
 fi
 
 CAMPAIGN_ID="$(state_field campaign_id)"
-case "$CAMPAIGN_ID" in
-  remote-*|smoke-*) ;;
-  *)
-    echo "Refus de lancer un test destructif sur campaign_id=$CAMPAIGN_ID" >&2
-    echo "Le test d'acceptation est réservé au smoke." >&2
-    exit 2
-    ;;
-esac
+echo "Campagne smoke confirmée: $CAMPAIGN_ID"
 
 echo "[2/7] Vérification que la campagne produit réellement des runs"
 BEFORE="$(state_field completed_runs)"
