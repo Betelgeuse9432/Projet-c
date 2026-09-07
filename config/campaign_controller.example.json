@@ -36,5 +36,12 @@
     "stale_after_seconds": 600,
     "alert_cooldown_seconds": 300
   },
+  "deadman": {
+    "enabled": false,
+    "url_env": "PROJECT_C_DEADMAN_URL",
+    "timeout_seconds": 10,
+    "interval_seconds": 60,
+    "grace_seconds": 240
+  },
   "environment": {}
 }
