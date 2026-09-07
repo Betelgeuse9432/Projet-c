@@ -6,7 +6,7 @@
     "archive_name": "Projet-C-v0.2.0.zip"
   },
   "legacy_source": "projet-n-0.8.4",
-  "generated_utc": "2026-09-07T09:51:39Z",
+  "generated_utc": "2026-09-07T09:57:19Z",
   "hash_algorithm": "sha256",
   "components": {
     "causal_motor": "0.2.0",
@@ -48,7 +48,7 @@
     ".codec_secret"
   ],
   "file_count": 225,
-  "total_hashed_bytes": 1308960,
+  "total_hashed_bytes": 1309011,
   "files": [
     {
       "path": ".gitattributes",
@@ -1132,8 +1132,8 @@
     },
     {
       "path": "tests/project_runtime/test_event_driven_life.py",
-      "size_bytes": 9371,
-      "sha256": "dbeb516f4eea09131795ad1af6665f41e65c1d469446f08c41d9023c78e50e22"
+      "size_bytes": 9422,
+      "sha256": "b82b2b415476e6f755f3f72e30c2514346c9e6d77715bf189d8e8e03d4e8df14"
     },
     {
       "path": "tests/test_chat_ui_transport.py",
