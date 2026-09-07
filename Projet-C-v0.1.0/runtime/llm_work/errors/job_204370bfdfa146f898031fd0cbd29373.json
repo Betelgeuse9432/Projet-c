@@ -1,8 +1,0 @@
-{
-  "job_id": "job_204370bfdfa146f898031fd0cbd29373",
-  "source": "Nora",
-  "error_type": "PermanentJobError",
-  "error": "Le repli déterministe viole encore le contrat : failed_followup_progression: le suivi n'ajoute pas de contenu nouveau",
-  "attempt": 1,
-  "occurred_at": "2026-08-30T21:16:27.576447Z"
-}

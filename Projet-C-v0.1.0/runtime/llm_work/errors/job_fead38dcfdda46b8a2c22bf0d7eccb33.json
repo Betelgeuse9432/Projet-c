@@ -1,8 +1,0 @@
-{
-  "job_id": "job_fead38dcfdda46b8a2c22bf0d7eccb33",
-  "source": "Nora",
-  "error_type": "PermanentJobError",
-  "error": "Le repli déterministe viole encore le contrat : semantic_repetition: similarité 1.000 avec la sortie précédente; failed_followup_progression: le suivi n'ajoute pas de contenu nouveau",
-  "attempt": 1,
-  "occurred_at": "2026-08-30T21:17:31.109635Z"
-}

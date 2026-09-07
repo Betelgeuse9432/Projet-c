@@ -3,11 +3,17 @@ __pycache__/
 .pytest_cache/
 .venv/
 config/*.local.json
+*.zip
 runtime/**/*.db
 runtime/**/*.db-*
 runtime/llm_work/**/.codec_secret
 runtime/llm_work/**/outgoing/*.json
 runtime/llm_work/**/incoming/*.json
 runtime/llm_work/**/processed/*.json
+runtime/llm_work/errors/
+runtime/campaigns/
 entities/*/data/*.db
 entities/*/data/*.db-*
+build/
+dist/
+*.egg-info/
