@@ -44,6 +44,24 @@ Le boosteur demande le token du bot Telegram avec une saisie masquée. Si `PROJE
 
 Le mode test autorise l'absence de dead-man externe afin de valider localement toute la chaîne campagne + calibration + watchdog + Telegram.
 
+Quand le boosteur a atteint `RUNNING`, le test d'acceptation automatisé peut être lancé :
+
+```bash
+bash ops/booster/acceptance_test.sh
+```
+
+Ce test est volontairement destructif et refuse de s'exécuter si le JSON de campagne n'utilise pas explicitement `tools/campaign_smoke_worker.py`. Il :
+
+1. vérifie que les services campagne et watchdog sont actifs ;
+2. vérifie qu'au moins un nouveau run se termine ;
+3. tue brutalement le PID du contrôleur avec `SIGKILL` ;
+4. vérifie que systemd relance le contrôleur avec un nouveau PID ;
+5. vérifie que la campagne recommence à terminer des runs ;
+6. demande un arrêt normal et attend `READY` ;
+7. vérifie les hashes des résultats.
+
+À la fin, la campagne smoke est arrêtée proprement. Telegram reçoit également un message de succès. L'alerte watchdog produite pendant le `SIGKILL` doit être visible sur Telegram ; ce dernier point est une validation externe, car le serveur ne peut pas prouver lui-même ce qui est affiché sur le téléphone.
+
 ## Déploiement serveur
 
 Le mode production est le mode par défaut :
@@ -64,6 +82,8 @@ export PROJECT_C_DEADMAN_URL='https://...'
 
 Il est préférable de ne pas placer les secrets directement dans la ligne de commande ou l'historique du shell. Le boosteur les écrit dans `config/runtime.local.json`, ignoré par Git, avec des permissions `0600` sur Linux.
 
+Le mode production refuse de démarrer si aucun dead-man externe n'est réellement activé et renseigné. Une ancienne configuration créée avec `--test` doit donc être recréée avec `--reconfigure` avant de servir en production.
+
 ## Calibration
 
 `project-c-campaign start` effectue automatiquement la calibration si `fixed_workers` vaut `null` et qu'aucun rapport de calibration n'existe encore pour la campagne.
@@ -76,6 +96,8 @@ runtime/campaigns/<campaign_id>/calibration.json
 
 Après la calibration, le même processus passe automatiquement en `RUNNING`. Le boosteur attend cette transition et envoie un message Telegram avec le régime retenu.
 
+La calibration actuelle est adaptée au smoke CPU déterministe. Avant d'utiliser ce choix comme mesure définitive du vrai moteur causal, le worker de calibration devra représenter correctement les variations de coût des runs réels ; des graines de difficultés différentes ne doivent pas être confondues avec un effet du nombre de workers.
+
 ## Surveillance locale
 
 `project-c-watchdog.service` est indépendant du contrôleur. Il détecte notamment :
@@ -83,6 +105,8 @@ Après la calibration, le même processus passe automatiquement en `RUNNING`. Le
 - un état actif avec contrôleur disparu ;
 - un état qui ne progresse plus au-delà du seuil configuré ;
 - la reprise après incident.
+
+Le profil serveur par défaut interroge l'état toutes les 2 secondes, tandis que systemd attend 10 secondes avant de redémarrer un contrôleur tombé. Le watchdog dispose ainsi d'une fenêtre réelle pour observer un crash brutal.
 
 Les erreurs fatales comprises par le contrôleur produisent également une notification Telegram avant la sortie du processus.
 
