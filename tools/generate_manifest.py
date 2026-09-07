@@ -39,6 +39,8 @@ def _excluded(root: Path, path: Path) -> bool:
         return True
     if rel.as_posix() == "MANIFEST.json":
         return True
+    if rel.as_posix() == ".github/workflows/finalize-manifest.yml":
+        return True
     if any(part in {".git", ".venv", ".pytest_cache", "__pycache__", "build", "dist"} for part in parts):
         return True
     if any(part.endswith(".egg-info") for part in parts):
@@ -139,6 +141,7 @@ def build_manifest(root: Path, *, generated_utc: str) -> dict[str, Any]:
         ],
         "exclusions": [
             "MANIFEST.json (auto-référence impossible)",
+            ".github/workflows/finalize-manifest.yml (workflow de bootstrap temporaire)",
             ".git/",
             ".venv/",
             ".pytest_cache/",
