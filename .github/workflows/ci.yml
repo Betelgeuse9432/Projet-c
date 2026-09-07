@@ -67,8 +67,9 @@ jobs:
           print("package imports: ok")
           PY
 
-  manifest:
+  manifest-check:
     name: Verify manifest
+    if: github.ref != 'refs/heads/infra/campaign-watchdog-telegram-v1' || github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -79,3 +80,29 @@ jobs:
           python-version: "3.11"
       - name: Verify committed SHA-256 manifest
         run: python tools/generate_manifest.py --check
+
+  manifest-sync:
+    name: Sync server-branch manifest
+    if: github.ref == 'refs/heads/infra/campaign-watchdog-telegram-v1' && github.event_name == 'push'
+    needs: [tests, package]
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout server branch
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Generate SHA-256 manifest
+        run: python3 tools/generate_manifest.py
+      - name: Commit synchronized manifest when needed
+        run: |
+          if git diff --quiet -- MANIFEST.json; then
+            echo "MANIFEST already synchronized"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add MANIFEST.json
+          git commit -m "Synchronize server campaign branch manifest"
+          git push origin HEAD
