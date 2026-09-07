@@ -18,6 +18,8 @@ project-c-chat = "chat_cli.__main__:main"
 project-c-chat-ui = "chat_ui.__main__:main"
 project-c-llm = "llm_work.cli:main"
 project-c-campaign = "campaign_controller.cli:main"
+project-c-booster = "campaign_controller.booster:main"
+project-c-heartbeat = "campaign_controller.heartbeat:main"
 
 [tool.setuptools]
 package-dir = {"" = "src"}
