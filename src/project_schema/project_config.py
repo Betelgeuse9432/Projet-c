@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -29,18 +29,21 @@ class ProjectConfig:
     entities: tuple[EntityEntry, ...]
     services: dict[str, str]
     interfaces: dict[str, str]
+    version: str | None = None
+    operations: dict[str, str] = field(default_factory=dict)
 
     @classmethod
     def load(cls, path: Path) -> "ProjectConfig":
         raw = json.loads(path.read_text(encoding="utf-8"))
         if not isinstance(raw, dict):
             raise ValueError("project.json doit contenir un objet JSON.")
-        expected = {
+        required = {
             "schema_version", "project_id", "legacy_source_version",
             "principals", "entities", "services", "interfaces",
         }
-        missing = expected - set(raw)
-        extra = set(raw) - expected
+        allowed = required | {"version", "operations"}
+        missing = required - set(raw)
+        extra = set(raw) - allowed
         if missing or extra:
             raise ValueError(
                 f"project.json invalide ; manquants={sorted(missing)}, inconnus={sorted(extra)}"
@@ -98,6 +101,16 @@ class ProjectConfig:
                 "interfaces doit définir uniquement des interfaces supportées : "
                 "chat_cli et/ou chat_ui."
             )
+        version_raw = raw.get("version")
+        version = str(version_raw).strip() if version_raw is not None else None
+        if version == "":
+            raise ValueError("version de project.json ne peut pas être vide.")
+        operations_raw = raw.get("operations", {})
+        if not isinstance(operations_raw, dict):
+            raise ValueError("operations doit être un objet JSON.")
+        operations = {str(k): str(v) for k, v in operations_raw.items()}
+        if any(not key.strip() or not value.strip() for key, value in operations.items()):
+            raise ValueError("operations contient une clé ou un chemin vide.")
         return cls(
             schema_version="1.0",
             project_id=str(raw["project_id"]),
@@ -105,6 +118,8 @@ class ProjectConfig:
             principals=tuple(principals), entities=tuple(entities),
             services={str(k): str(v) for k, v in services.items()},
             interfaces={str(k): str(v) for k, v in interfaces.items()},
+            version=version,
+            operations=operations,
         )
 
     def resolve(self, project_path: Path, value: str) -> Path:
@@ -125,3 +140,6 @@ class ProjectConfig:
 
     def interface_path(self, project_path: Path, name: str) -> Path:
         return self.resolve(project_path, self.interfaces[name])
+
+    def operation_path(self, project_path: Path, name: str) -> Path:
+        return self.resolve(project_path, self.operations[name])
