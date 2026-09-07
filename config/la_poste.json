@@ -1,0 +1,7 @@
+{
+  "router_database": "../runtime/la_poste/router.db",
+  "community_channel_id": "community:main",
+  "event_host": "127.0.0.1",
+  "event_port": 8770,
+  "content_processors": {}
+}

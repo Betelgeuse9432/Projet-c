@@ -1,0 +1,6 @@
+{
+  "environment": {
+    "PROJECT_C_TELEGRAM_BOT_TOKEN": "",
+    "PROJECT_C_TELEGRAM_CHAT_ID": ""
+  }
+}

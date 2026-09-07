@@ -1,0 +1,40 @@
+{
+  "campaign_id": "smoke-local",
+  "root_dir": "../runtime/campaigns",
+  "working_directory": "..",
+  "command": [
+    "{python}",
+    "tools/campaign_smoke_worker.py",
+    "--seed",
+    "{seed}",
+    "--output",
+    "{run_dir}",
+    "--iterations",
+    "400000"
+  ],
+  "seed_start": 1000000,
+  "fixed_workers": null,
+  "calibration": {
+    "enabled": true,
+    "candidates": "auto",
+    "rounds": 1,
+    "max_workers": null
+  },
+  "run_timeout_seconds": null,
+  "min_free_disk_gb": 2.0,
+  "max_consecutive_failures": 20,
+  "notifications": {
+    "telegram": {
+      "enabled": false,
+      "bot_token_env": "PROJECT_C_TELEGRAM_BOT_TOKEN",
+      "chat_id_env": "PROJECT_C_TELEGRAM_CHAT_ID",
+      "timeout_seconds": 10
+    }
+  },
+  "watchdog": {
+    "poll_interval_seconds": 15,
+    "stale_after_seconds": 600,
+    "alert_cooldown_seconds": 300
+  },
+  "environment": {}
+}
