@@ -1,0 +1,88 @@
+name: Project C CI
+
+on:
+  push:
+    branches:
+      - main
+      - "integration/**"
+      - "infra/campaign-watchdog-telegram-v1"
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    name: Tests Python ${{ matrix.python-version }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.13"]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install project and tests
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e . pytest
+      - name: Run full pytest suite
+        run: python -m pytest -q
+
+  package:
+    name: Build package
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - name: Build distribution
+        run: |
+          python -m pip install --upgrade pip build
+          python -m build
+      - name: Install built wheel
+        run: python -m pip install --force-reinstall dist/*.whl
+      - name: Import packaged components
+        run: |
+          python - <<'PY'
+          import campaign_controller
+          import causal_motor
+          import chat_cli
+          import chat_ui
+          import codec_protocol
+          import la_poste
+          import llm_work
+          import project_runtime
+          import project_schema
+          print("package imports: ok")
+          PY
+
+  manifest:
+    name: Generate manifest preview
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - name: Generate SHA-256 manifest
+        run: python tools/generate_manifest.py
+      - name: Upload manifest preview
+        uses: actions/upload-artifact@v7
+        with:
+          name: project-c-manifest-preview
+          path: MANIFEST.json
+          if-no-files-found: error
+          retention-days: 7
