@@ -126,7 +126,7 @@ def build_manifest(root: Path, *, generated_utc: str) -> dict[str, Any]:
             "entity_sqlite_schema_version": "3",
             "causal_model_id": model.get("model_id") or model.get("id"),
             "causal_model_version": model.get("version"),
-            "nora_genesis_version": genesis.get("version"),
+            "nora_genesis_version": genesis.get("genesis_version") or genesis.get("version"),
         },
         "entities": [
             {
