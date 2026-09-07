@@ -32,7 +32,7 @@
     }
   },
   "watchdog": {
-    "poll_interval_seconds": 15,
+    "poll_interval_seconds": 2,
     "stale_after_seconds": 600,
     "alert_cooldown_seconds": 300
   },
