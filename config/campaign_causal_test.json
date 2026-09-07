@@ -10,9 +10,9 @@
     "--output",
     "{run_dir}",
     "--sim-minutes",
-    "15",
+    "180",
     "--snapshot-every",
-    "5"
+    "10"
   ],
   "seed_start": 1000000,
   "fixed_workers": null,
@@ -22,7 +22,7 @@
     "rounds": 1,
     "max_workers": null
   },
-  "run_timeout_seconds": 120,
+  "run_timeout_seconds": 300,
   "min_free_disk_gb": 2.0,
   "max_consecutive_failures": 10,
   "notifications": {
