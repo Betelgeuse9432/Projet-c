@@ -1,0 +1,51 @@
+{
+  "campaign_id": "causal-test-local",
+  "root_dir": "../runtime/campaigns",
+  "working_directory": "..",
+  "command": [
+    "{python}",
+    "tools/campaign_causal_worker.py",
+    "--seed",
+    "{seed}",
+    "--output",
+    "{run_dir}",
+    "--sim-minutes",
+    "180",
+    "--snapshot-every",
+    "10"
+  ],
+  "seed_start": 1000000,
+  "fixed_workers": null,
+  "calibration": {
+    "enabled": true,
+    "candidates": "auto",
+    "rounds": 1,
+    "max_workers": null
+  },
+  "run_timeout_seconds": 300,
+  "min_free_disk_gb": 2.0,
+  "max_consecutive_failures": 10,
+  "notifications": {
+    "telegram": {
+      "enabled": false,
+      "bot_token_env": "PROJECT_C_TELEGRAM_BOT_TOKEN",
+      "chat_id_env": "PROJECT_C_TELEGRAM_CHAT_ID",
+      "timeout_seconds": 10
+    }
+  },
+  "watchdog": {
+    "poll_interval_seconds": 2,
+    "stale_after_seconds": 600,
+    "alert_cooldown_seconds": 300
+  },
+  "deadman": {
+    "enabled": false,
+    "url_env": "PROJECT_C_DEADMAN_URL",
+    "timeout_seconds": 10,
+    "interval_seconds": 60,
+    "grace_seconds": 240
+  },
+  "environment": {
+    "PROJECT_C_CAUSAL_TEST": "1"
+  }
+}
