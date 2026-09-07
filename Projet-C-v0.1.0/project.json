@@ -1,6 +1,7 @@
 {
   "schema_version": "1.0",
   "project_id": "project-c",
+  "version": "0.2.0",
   "legacy_source_version": "projet-n-0.8.4",
   "principals": [
     {
@@ -24,5 +25,9 @@
   "interfaces": {
     "chat_cli": "config/chat_cli.json",
     "chat_ui": "config/chat_ui.json"
+  },
+  "operations": {
+    "campaign_controller": "config/campaign_controller.example.json",
+    "local_runtime_example": "config/runtime.local.example.json"
   }
 }
