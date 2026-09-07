@@ -5,7 +5,1175 @@
     "version": "0.2.0",
     "archive_name": "Projet-C-v0.2.0.zip"
   },
-  "status": "pending_final_regeneration_after_repository_reorganization",
-  "generator": "tools/generate_manifest.py",
-  "note": "Le manifeste SHA-256 final est généré après l'étape de réorganisation physique afin que les chemins et hashes décrivent le layout définitif."
+  "legacy_source": "projet-n-0.8.4",
+  "generated_utc": "2026-09-07T09:51:39Z",
+  "hash_algorithm": "sha256",
+  "components": {
+    "causal_motor": "0.2.0",
+    "codec_protocol": "0.2.0",
+    "la_poste": "0.2.0",
+    "llm_work": "0.2.0",
+    "project_runtime": "0.2.0",
+    "project_schema": "0.2.0",
+    "chat_cli": "0.2.0",
+    "chat_ui": "0.2.0",
+    "campaign_controller": "0.2.0"
+  },
+  "contracts": {
+    "codec_protocol_data_version": "3.4",
+    "entity_sqlite_schema_version": "3",
+    "causal_model_id": "projet-n.nora.core",
+    "causal_model_version": "0.2.0",
+    "nora_genesis_version": "0.2.0"
+  },
+  "entities": [
+    {
+      "entity_id": "nora",
+      "active": true,
+      "config": "entities/nora/entity.json"
+    }
+  ],
+  "exclusions": [
+    "MANIFEST.json (auto-référence impossible)",
+    ".github/workflows/finalize-manifest.yml (workflow de bootstrap temporaire)",
+    ".git/",
+    ".venv/",
+    ".pytest_cache/",
+    "__pycache__/ et bytecode Python",
+    "build/, dist/, *.egg-info/",
+    "*.zip",
+    "config/*.local.json",
+    "runtime généré sauf .gitkeep",
+    "entities/*/data généré sauf .gitkeep",
+    ".codec_secret"
+  ],
+  "file_count": 225,
+  "total_hashed_bytes": 1308960,
+  "files": [
+    {
+      "path": ".gitattributes",
+      "size_bytes": 111,
+      "sha256": "8ae4a20909983c0b9c1432c8c066a38346d5dd9238cf6152c3ad92c646fcd37b"
+    },
+    {
+      "path": ".github/workflows/ci.yml",
+      "size_bytes": 2048,
+      "sha256": "96fbca04f8b83538a1eb82db2936d868cce7062509b36b264c90e12f3d8ea1b7"
+    },
+    {
+      "path": ".gitignore",
+      "size_bytes": 361,
+      "sha256": "cd6cc0919548d6508165d43f13a4f192496e40bac328e6da015fc6186a045f66"
+    },
+    {
+      "path": "README.md",
+      "size_bytes": 5408,
+      "sha256": "ecd0e74dc51043ffb8dc7cb7724d1b927b5459f5b3c93686b27293f7f9d119c3"
+    },
+    {
+      "path": "START_PROJET_C.bat",
+      "size_bytes": 388,
+      "sha256": "f477325532cf72f8eb00e0a019ae6a334a135021738e8f1d3a27591b436e05da"
+    },
+    {
+      "path": "config/campaign_controller.example.json",
+      "size_bytes": 873,
+      "sha256": "e0ff5a4b91e4914ba1cf7ba6c74b2154dbdbab572645ca05cd23b2b7dc8d83c7"
+    },
+    {
+      "path": "config/causal_motor.json",
+      "size_bytes": 255,
+      "sha256": "07e3f4257770c10f49721d22628be2895ee67fa72d88d04903e2ca82934ae06e"
+    },
+    {
+      "path": "config/chat_cli.json",
+      "size_bytes": 143,
+      "sha256": "656ebe9fa1c3e94d448ab77e50add3ae821522aab665aafdeb6144225d939089"
+    },
+    {
+      "path": "config/chat_ui.json",
+      "size_bytes": 109,
+      "sha256": "caf73653e8ff8a02ba39f6769e3d0ad5c807be314a15547b4628356405aa0a51"
+    },
+    {
+      "path": "config/la_poste.json",
+      "size_bytes": 180,
+      "sha256": "f64344fde325936aaef1dc91d8765884803b51882fd65e1ff2a66f9a1560c5c3"
+    },
+    {
+      "path": "config/llm_work.json",
+      "size_bytes": 427,
+      "sha256": "ea8249860f183e281367f6dc9ed0412c629a9421bf68e3c81838b5622e9acd1b"
+    },
+    {
+      "path": "config/runtime.local.example.json",
+      "size_bytes": 104,
+      "sha256": "f8ddb12afb1f6184cbb463a7a8e6f0b48d73587d789d485e5ca50a817bab703b"
+    },
+    {
+      "path": "docs/ARCHITECTURE.md",
+      "size_bytes": 13781,
+      "sha256": "6a3fd8ff8c8982a36b5682d2175f5c2038101d7e8068495e785683b24b8cf40a"
+    },
+    {
+      "path": "docs/BRANCH_AUDIT_2026-09-07.md",
+      "size_bytes": 5444,
+      "sha256": "8fe6ca80e319bb224a7d8d21b6eef9d679c7978a6b667a532792b5c574ddbf05"
+    },
+    {
+      "path": "docs/CAMPAIGN_CONTROLLER.md",
+      "size_bytes": 4094,
+      "sha256": "8a0e54c3b4149c76a86ca82eb98a51fa6c9c4e9339320489b2318997413f3194"
+    },
+    {
+      "path": "docs/CAMPAIGN_WATCHDOG.md",
+      "size_bytes": 1365,
+      "sha256": "ac38b4230e570d40492a1d399720776150f1f7f8e87017ef9b426a88f8d9576c"
+    },
+    {
+      "path": "docs/INTENT_HYPERSPACE_DYNAMICS.md",
+      "size_bytes": 4582,
+      "sha256": "5cf816d670cb7b47c981867bf83e0bf96e3abe26e2d1da523d3a176882398a1e"
+    },
+    {
+      "path": "docs/INTENT_HYPERSPACE_DYNAMICS_EXAMPLES.md",
+      "size_bytes": 1757,
+      "sha256": "080b82610123d110d39d469d97184eb9e99c53d3cfb5378af66833492cc1ecd3"
+    },
+    {
+      "path": "docs/INTENT_HYPERSPACE_V3.md",
+      "size_bytes": 5791,
+      "sha256": "81a39e2999bd4466c8ab86f4b959350e8e2f2bfd457a33682c9ab124f14b596e"
+    },
+    {
+      "path": "docs/LEGACY_ARCHITECTURE.md",
+      "size_bytes": 3832,
+      "sha256": "ca804df47ff484a55ff70a4ce3a9bc08f4139787b9a8b903faba85c9499511f8"
+    },
+    {
+      "path": "docs/LEGACY_ARCHITECTURE_080.md",
+      "size_bytes": 6596,
+      "sha256": "b627bdc9824e73709e53fb36a05b563e3ccd5868cdf1913bc9e2a552a296452d"
+    },
+    {
+      "path": "docs/LEGACY_AUTO_PERCEPTION_075.md",
+      "size_bytes": 1869,
+      "sha256": "6385ace0d63237c71d8d3dc4dc33eeef00bfdc637f129cf7c80c96e89d384057"
+    },
+    {
+      "path": "docs/LEGACY_DECODEUR_PARAMETRIQUE.md",
+      "size_bytes": 4280,
+      "sha256": "3681d9fd6d927e1d4586b4ffbb9a9e2b600fcbc79494ef16c4e7c7182437fa8e"
+    },
+    {
+      "path": "docs/LEGACY_HARDENING_072.md",
+      "size_bytes": 2065,
+      "sha256": "821bbbb410a217083836a0b4406b8392f250b5fc94e5f9e9435da72bd9cf0de3"
+    },
+    {
+      "path": "docs/LEGACY_HARDENING_073.md",
+      "size_bytes": 967,
+      "sha256": "3dce949aefcceaf1fe6a779355d683b6503d2478bbf0995ec980dfa0846b96b2"
+    },
+    {
+      "path": "docs/LEGACY_LIMITES.md",
+      "size_bytes": 3061,
+      "sha256": "77f0b03404d521b57b59688dd4392da0c9ac387dc8b5cf091d662d0834edb614"
+    },
+    {
+      "path": "docs/LEGACY_MATHEMATIQUES.md",
+      "size_bytes": 3957,
+      "sha256": "f51a85c6b8299f517d76dac629aced642428a90e8f9acc87c8b21f8d10a278c3"
+    },
+    {
+      "path": "docs/LEGACY_MESSAGERIE_MULTI_AGENT.md",
+      "size_bytes": 1756,
+      "sha256": "0a4b4f602cff08b2d8f0907ebfdfe78af1ecff8f4fbc9468b78d96f9d9680eda"
+    },
+    {
+      "path": "docs/LEGACY_PROJECT_N.md",
+      "size_bytes": 491,
+      "sha256": "2f30732d4b2ce01995c088e000de51d63b8612152470b07621e6ab2df3297f21"
+    },
+    {
+      "path": "docs/LEGACY_PROJECT_N_CHANGELOG.md",
+      "size_bytes": 21579,
+      "sha256": "bbd1847954628152db26a12b8f3a2029388a4a8dd05d3430d3100c22eb2e2a41"
+    },
+    {
+      "path": "docs/LEGACY_PROJECT_N_README.md",
+      "size_bytes": 11921,
+      "sha256": "37b86f987a96ba9ac568f389abdb122b2cbd8ba61ebe699b19bcc059fc835237"
+    },
+    {
+      "path": "docs/LEGACY_PROJECT_N_TESTER.md",
+      "size_bytes": 5217,
+      "sha256": "691db45101e078dc3bf3898341796be63688d4eeccd02cf578983bdd565af34a"
+    },
+    {
+      "path": "docs/LEGACY_PROTOCOLE_LLM.md",
+      "size_bytes": 3555,
+      "sha256": "5328c9f700dc57e98b46341d43c1a0b482b683950020a63c0521a4be842f48e3"
+    },
+    {
+      "path": "docs/LEGACY_VARIABLES.md",
+      "size_bytes": 1902,
+      "sha256": "82ddcc52fd022631afbb4dda7d45dd2e8a1cbbf6475288e88355ceb008487335"
+    },
+    {
+      "path": "docs/PROJET_C_PLAN_MIGRATION_ARCHITECTURE.md",
+      "size_bytes": 35945,
+      "sha256": "061e277be80a59836c7bfcce69ce022f36fdb720a89398ea194d542aaa92f882"
+    },
+    {
+      "path": "docs/STATE_LAYOUT.md",
+      "size_bytes": 526,
+      "sha256": "f3a630f0f42b9d9451bae947fb818319314a654fbbd88142806bb046b56b484c"
+    },
+    {
+      "path": "docs/TELEGRAM_NOTIFICATIONS.md",
+      "size_bytes": 3901,
+      "sha256": "4d0ef91449c16c870c624f74b920a2cc247cfc5833f0c73a65b4f9e7981d8076"
+    },
+    {
+      "path": "docs/VALIDATION_V0.1.md",
+      "size_bytes": 15433,
+      "sha256": "c7d72f79e247c5e985cf80fabef07bd152eb1a6970b2bbcd38600b66a3bd5f41"
+    },
+    {
+      "path": "docs/VALIDATION_V0.2.md",
+      "size_bytes": 4775,
+      "sha256": "647bf63df493ebb7aa30f507f0ccb4879371e9e02fd31bb85d41aa4bfd929e65"
+    },
+    {
+      "path": "docs/VERSIONING.md",
+      "size_bytes": 1509,
+      "sha256": "24148fdb6454633cc5f1e6c785e17a2b7d068c3a42996e959bf12cacf7d6ded9"
+    },
+    {
+      "path": "docs/changelog/causal_motor.md",
+      "size_bytes": 485,
+      "sha256": "3df63135ed173d43a439312c1a3f1e655df6d58ebc9315bc1d952e945101a574"
+    },
+    {
+      "path": "docs/changelog/chat_cli.md",
+      "size_bytes": 338,
+      "sha256": "0cb122fa7052a4002eb7d5687717df83c02f9991809b3c54390584527e148ca9"
+    },
+    {
+      "path": "docs/changelog/codec_protocol.md",
+      "size_bytes": 297,
+      "sha256": "8a9ec50ae7fb78434c7155e7d074d6aa857943c1e5c4754723a792817b5d8b94"
+    },
+    {
+      "path": "docs/changelog/la_poste.md",
+      "size_bytes": 320,
+      "sha256": "44450c6ad36595cef0f30d1e1de85345b3d9cb5d0a5f98d161371dfb66f28bdc"
+    },
+    {
+      "path": "docs/changelog/llm_work.md",
+      "size_bytes": 458,
+      "sha256": "d3cdfd6dc2235651c637e73a694c4ee02f0605c2bafda014b9214bdba0462492"
+    },
+    {
+      "path": "docs/changelog/project_runtime.md",
+      "size_bytes": 430,
+      "sha256": "001030c39ba828fbeef675e56c9cc8010f2d313ba1f0c265a8bf1e0eb739cd98"
+    },
+    {
+      "path": "entities/iris/README.md",
+      "size_bytes": 387,
+      "sha256": "1beacaf314ba1924b62f26c794c7dae27c34c3eea07a36cf4c937cd5f1425726"
+    },
+    {
+      "path": "entities/nora/data/.gitkeep",
+      "size_bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "entities/nora/entity.json",
+      "size_bytes": 650,
+      "sha256": "6dd169bbcee58cbe621e4e23a305d801cb53a32bf7a1f7df56cd18f997016bef"
+    },
+    {
+      "path": "entities/nora/genesis.json",
+      "size_bytes": 3284,
+      "sha256": "f9b741dc280878eb57212678e5e07b652b49e618d740bbc7234d65e62b4c0834"
+    },
+    {
+      "path": "launchers/00_PROJET_C.ps1",
+      "size_bytes": 20350,
+      "sha256": "4224b0b9f752a11ad5012ef8c271b47cdb4abd4dcd6d94349e8bf7fb033d9b79"
+    },
+    {
+      "path": "launchers/01_INSTALLER_OLLAMA_ET_MODELE.bat",
+      "size_bytes": 670,
+      "sha256": "e812114d6ac0764c085b6a553f234afbcc1642e3a6cc5dfb7df2a007f09e61c1"
+    },
+    {
+      "path": "launchers/02_DEMARRER_MOTEUR_LLM.bat",
+      "size_bytes": 107,
+      "sha256": "c5b00096cb80d1e0e064496efa5a8a152685bafde406bfbef3fb132099e3737f"
+    },
+    {
+      "path": "launchers/03_CHAT_NORA.bat",
+      "size_bytes": 96,
+      "sha256": "f4191f84b9ef0547678b77b9c03f696df7f34bb52fa9b98fb363d12d95c36480"
+    },
+    {
+      "path": "launchers/04_INITIALISER_PROJET_C.bat",
+      "size_bytes": 108,
+      "sha256": "d2a4fe4f2a5fd0368956c9b3efddc74abf327e959e59e0a14e99b3a960fa4c25"
+    },
+    {
+      "path": "launchers/05_CONTROLEUR_CAMPAGNE.bat",
+      "size_bytes": 127,
+      "sha256": "79db758828226149f7d8cb8547ed8e86ce65a0188e3fa86b25fca71db880df45"
+    },
+    {
+      "path": "project.json",
+      "size_bytes": 771,
+      "sha256": "77a63b866205e0dfc7a5a0dab26333c84b74129bfbfadf29d5cfc7ac038e5929"
+    },
+    {
+      "path": "pyproject.toml",
+      "size_bytes": 885,
+      "sha256": "bd30770a03749a83b10a508c56f70773b0646aaa7ea960f8ca88f2f8a9205008"
+    },
+    {
+      "path": "runtime/la_poste/.gitkeep",
+      "size_bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "runtime/llm_work/nora/incoming/.gitkeep",
+      "size_bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "runtime/llm_work/nora/outgoing/.gitkeep",
+      "size_bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "runtime/llm_work/nora/processed/.gitkeep",
+      "size_bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "shared/capabilities/capabilities.json",
+      "size_bytes": 2273,
+      "sha256": "7f3067b14e85ae0e0cfaafe98a59d7e71e12799349ef853ca501f0515c8bd69a"
+    },
+    {
+      "path": "shared/causal_model/history/model-0.1.0.json",
+      "size_bytes": 17022,
+      "sha256": "b0b20f2f2b2d34b762779c72634f66386fb2d0adeab6368ed2a45476726d149f"
+    },
+    {
+      "path": "shared/causal_model/model.json",
+      "size_bytes": 27327,
+      "sha256": "5cfe9bdffc7075969d480963a1bf3d4a05fe09fefdb9502b3519612337795ce8"
+    },
+    {
+      "path": "shared/contracts/llm_tasks.json",
+      "size_bytes": 813,
+      "sha256": "a829c621e38e775df5f6926b63bbd79ad498004e911c589b94b78a1c5cb34138"
+    },
+    {
+      "path": "src/campaign_controller/__init__.py",
+      "size_bytes": 338,
+      "sha256": "e4922ea88aee5eefac52b7299488406f7b7698500dd6b2cf15806736f8e6f3a0"
+    },
+    {
+      "path": "src/campaign_controller/__main__.py",
+      "size_bytes": 79,
+      "sha256": "307299fda7b77d22c64cb51430ec75e5f59d78e9c948786afb3b2544fe45e4b7"
+    },
+    {
+      "path": "src/campaign_controller/cli.py",
+      "size_bytes": 8034,
+      "sha256": "1fa68d4581fb01284cd53d0525063057ed8664b8ae64f139c1c1655960537b3b"
+    },
+    {
+      "path": "src/campaign_controller/core.py",
+      "size_bytes": 33467,
+      "sha256": "05eb5943aa92e30058d4bc421254e4ad10c1f17acca9356b863c71e5c9226384"
+    },
+    {
+      "path": "src/campaign_controller/local_runtime.py",
+      "size_bytes": 2199,
+      "sha256": "c94a7af71625260a54ee4922f9af7fb1cb6489034eddb597b9af6b83c187f5fe"
+    },
+    {
+      "path": "src/campaign_controller/machine.py",
+      "size_bytes": 4725,
+      "sha256": "83dfb52ba1d5de4f909604d50357bbf74966034984942ac4f00c78a4a2d18c07"
+    },
+    {
+      "path": "src/campaign_controller/notifications.py",
+      "size_bytes": 7758,
+      "sha256": "006b728f50a518156acc4a6b1fcfbb86a70b043a25d5acde55e886ddb4a62148"
+    },
+    {
+      "path": "src/campaign_controller/version.py",
+      "size_bytes": 22,
+      "sha256": "667d4a15b970b851e20d17510224670c14646cfb6d5a1e388ca6b9cc6da8bf41"
+    },
+    {
+      "path": "src/campaign_controller/watchdog.py",
+      "size_bytes": 7227,
+      "sha256": "5cc99f3b3398a7f277d61f49421d73011c5ac1e80238025570ba81b4d8f32f4f"
+    },
+    {
+      "path": "src/causal_motor/__init__.py",
+      "size_bytes": 148,
+      "sha256": "019aa39d7f2d8b7c74954b4c80cf5fb456f881485351a5d1a0b7eb0d2345c2c2"
+    },
+    {
+      "path": "src/causal_motor/actions.py",
+      "size_bytes": 5311,
+      "sha256": "b2b656153608a43fe0fdec911232f5db5dc20a0963ba8addee211b90b5f299a6"
+    },
+    {
+      "path": "src/causal_motor/appraisal.py",
+      "size_bytes": 6884,
+      "sha256": "26b0dfe1973e1a56cee10d64ef05c4490eee99a9085d3412431d63dfd37817da"
+    },
+    {
+      "path": "src/causal_motor/codec_adapter.py",
+      "size_bytes": 3384,
+      "sha256": "2fa35489e12c0aa834173d0a05b68cd64a3ec1802b35015d182d2f6109595873"
+    },
+    {
+      "path": "src/causal_motor/codec_contracts.py",
+      "size_bytes": 2592,
+      "sha256": "56f9ea446a0267739db9150509b8fa4f499036a7382b372cea66a69acbe9ba53"
+    },
+    {
+      "path": "src/causal_motor/communicative_payload.py",
+      "size_bytes": 12120,
+      "sha256": "5725f3f16bfe08b17f00d5653323d325dd3d77ecafe66b5ff850d205ca64b578"
+    },
+    {
+      "path": "src/causal_motor/content_competition.py",
+      "size_bytes": 11988,
+      "sha256": "5840f678624da2825179859c1638d138baadfe3c305b249d0cd4d702eb2e6492"
+    },
+    {
+      "path": "src/causal_motor/context_storage.py",
+      "size_bytes": 4229,
+      "sha256": "fcf5cacdb2df17a637f43e7d298dc88ae1e24e1043d7b6ad23b14d18ffc337a8"
+    },
+    {
+      "path": "src/causal_motor/decision.py",
+      "size_bytes": 17739,
+      "sha256": "574a8114c93e662806d89ff61da4af8e48190a82019bcdd053d19055f0d8886d"
+    },
+    {
+      "path": "src/causal_motor/definitions.py",
+      "size_bytes": 3710,
+      "sha256": "82de117723ade1b2e04cc9b7d55d6ae6a902dc5f2e4cbed3e4a8346f679e4848"
+    },
+    {
+      "path": "src/causal_motor/dynamics.py",
+      "size_bytes": 8231,
+      "sha256": "09d8cd9ff90108892783b09d81f6e774d2dd1c81017968a3da6756c77678633a"
+    },
+    {
+      "path": "src/causal_motor/engine.py",
+      "size_bytes": 48347,
+      "sha256": "3d2ef9fa6c945c1385827c822e2819689debfc1171eafc4b3c3679c1e025eb25"
+    },
+    {
+      "path": "src/causal_motor/entity_config.py",
+      "size_bytes": 6965,
+      "sha256": "4d933f74d81326c20729b6f2a7ed17747205fc8ec9abd36987e4e02f3f3ae284"
+    },
+    {
+      "path": "src/causal_motor/intent_hyperspace.py",
+      "size_bytes": 23177,
+      "sha256": "bf5cb5e365ced7fe983009e1f5bc3beefb27d410d125909d704e60c0391788ad"
+    },
+    {
+      "path": "src/causal_motor/intentions.py",
+      "size_bytes": 31248,
+      "sha256": "c5f5c5e6aae9ec9ea45ac47b00caefdd5825d70c978c3f57ae9fdd7afea703cb"
+    },
+    {
+      "path": "src/causal_motor/llm_instruction.py",
+      "size_bytes": 9034,
+      "sha256": "5214d9414bfe07f867e417584be1b3a35c39349ee68fcfa0355d9f42f959c271"
+    },
+    {
+      "path": "src/causal_motor/models.py",
+      "size_bytes": 2347,
+      "sha256": "ef9892257474191bc91d9656b1d2d96c911e3950d7935400988870e641a0f146"
+    },
+    {
+      "path": "src/causal_motor/perception.py",
+      "size_bytes": 9557,
+      "sha256": "b6f4dbecdd770ee46e18ff5dd1bdca03d80df6f3496a51d062209753d6e401b9"
+    },
+    {
+      "path": "src/causal_motor/repositories.py",
+      "size_bytes": 1497,
+      "sha256": "44d90cbcb99234f1a6d2e27678c31c6c769b21f7df8e94e024cf0998ae147711"
+    },
+    {
+      "path": "src/causal_motor/self_perception.py",
+      "size_bytes": 9357,
+      "sha256": "92d0ddf1a286c59f8dd49b437276f42c1c9b3f07c5a9d5cc1dc4952d1a3d9db1"
+    },
+    {
+      "path": "src/causal_motor/semantics.py",
+      "size_bytes": 6550,
+      "sha256": "169a5d312c298dc1078c0d4459b9eaeba40ebf536ebe61f2d11858ae747afec1"
+    },
+    {
+      "path": "src/causal_motor/state_response.py",
+      "size_bytes": 11057,
+      "sha256": "4a328b082490c3661adb4b1302c4eab9bb27b8a3629f36e53c10cbfe4b7b0047"
+    },
+    {
+      "path": "src/causal_motor/storage.py",
+      "size_bytes": 62027,
+      "sha256": "67f692fc46c572d36be9749177e694158c10ed7523479e9d3acb480a27cf9432"
+    },
+    {
+      "path": "src/causal_motor/transforms.py",
+      "size_bytes": 2200,
+      "sha256": "b968d7c846381e017f5919c7895d830a8da1015ab429c686e228e2b46333b028"
+    },
+    {
+      "path": "src/causal_motor/version.py",
+      "size_bytes": 22,
+      "sha256": "667d4a15b970b851e20d17510224670c14646cfb6d5a1e388ca6b9cc6da8bf41"
+    },
+    {
+      "path": "src/chat_cli/__init__.py",
+      "size_bytes": 213,
+      "sha256": "169acd56b5bf8e11997ee189981ea67ea21be3e34fad7406d6c87016f2eb7485"
+    },
+    {
+      "path": "src/chat_cli/__main__.py",
+      "size_bytes": 1035,
+      "sha256": "847691944492e47e907c91f47cd45d8144f8b52477486b6ea47139058f857f79"
+    },
+    {
+      "path": "src/chat_cli/chat.py",
+      "size_bytes": 16966,
+      "sha256": "fc83f34cb33ff8dfa8cdd4866ca8594e02f0b776971050f5a3dc89f73ed4fa73"
+    },
+    {
+      "path": "src/chat_cli/version.py",
+      "size_bytes": 22,
+      "sha256": "667d4a15b970b851e20d17510224670c14646cfb6d5a1e388ca6b9cc6da8bf41"
+    },
+    {
+      "path": "src/chat_ui/__init__.py",
+      "size_bytes": 59,
+      "sha256": "baa44b89b2723341482519262b41471d584ff6f7f322dd34281b55fe3806dfd2"
+    },
+    {
+      "path": "src/chat_ui/__main__.py",
+      "size_bytes": 3324,
+      "sha256": "40fa0b059206ccf7e1ce41a0328e2bc967e132dbd8fccab9d2136d7b9ae2c579"
+    },
+    {
+      "path": "src/chat_ui/gateway.py",
+      "size_bytes": 9862,
+      "sha256": "c85c18d452ce0da9e9024eeee0d1cd5efbf8c5881538872804cc16f8271842af"
+    },
+    {
+      "path": "src/chat_ui/server.py",
+      "size_bytes": 10599,
+      "sha256": "35e2716f4acc1bfd7331adb06f856dddea08a4207ffb781f7e30fd171a8c5e4c"
+    },
+    {
+      "path": "src/chat_ui/static/chat.css",
+      "size_bytes": 6380,
+      "sha256": "e83d582d59b5c6ce6f1b6008853f57b1282eeaac9b20bd3fd22c52eb090088df"
+    },
+    {
+      "path": "src/chat_ui/static/chat.js",
+      "size_bytes": 11742,
+      "sha256": "1942a67bc5dbef815ea12a3c897c6cd08e540148118beb008f6e018f3e3c1980"
+    },
+    {
+      "path": "src/chat_ui/static/index.html",
+      "size_bytes": 2234,
+      "sha256": "cbc29bdc7bffcade9960af59590b67336212354c01c6e9c297c3b5c92669a9c8"
+    },
+    {
+      "path": "src/chat_ui/version.py",
+      "size_bytes": 22,
+      "sha256": "667d4a15b970b851e20d17510224670c14646cfb6d5a1e388ca6b9cc6da8bf41"
+    },
+    {
+      "path": "src/codec_protocol/__init__.py",
+      "size_bytes": 294,
+      "sha256": "ea63190dc0180ffe2a4ca9845dca3cfa0141c09414f84dc80c1d0cffd2790e55"
+    },
+    {
+      "path": "src/codec_protocol/compact.py",
+      "size_bytes": 13936,
+      "sha256": "8d3109a26e23a04c9f85bbb58d2128b5d2c3c218043ae2910c51e8a22861d43b"
+    },
+    {
+      "path": "src/codec_protocol/guard.py",
+      "size_bytes": 11546,
+      "sha256": "967547d66c809fe3c64d640f5879167b13fe173ddd0626a373cf91bcf3db80ca"
+    },
+    {
+      "path": "src/codec_protocol/llm_schemas.py",
+      "size_bytes": 8362,
+      "sha256": "f65c03c6f16f72d79383a3d0b8836f012115d45cf9a58499e8925c47ab7e6e83"
+    },
+    {
+      "path": "src/codec_protocol/mailbox_auth.py",
+      "size_bytes": 933,
+      "sha256": "5767abe14d3e37d4887885e686770042bb16783af0cbbe031ce7233ab810ee7f"
+    },
+    {
+      "path": "src/codec_protocol/output_intent.py",
+      "size_bytes": 15428,
+      "sha256": "adbaa9d68ae45e1ca5241b203373a2b7a22b3a618a458f55d509f3dd59fe8ece"
+    },
+    {
+      "path": "src/codec_protocol/parametric.py",
+      "size_bytes": 6478,
+      "sha256": "e2bbeae5411509af1ac5add428939f43ba199a96604984ec04c0c53d86ba9d9c"
+    },
+    {
+      "path": "src/codec_protocol/poste.py",
+      "size_bytes": 15137,
+      "sha256": "25a0c3e16283d5e7376e677935b0a243f347a8603781d06817d41d4a8e287ba4"
+    },
+    {
+      "path": "src/codec_protocol/semantic_frame.py",
+      "size_bytes": 19194,
+      "sha256": "4df9bf800e5c2e959d1a5d5dd54e7fe9732f6c2758f78250f1fd2745c2de4b1a"
+    },
+    {
+      "path": "src/codec_protocol/version.py",
+      "size_bytes": 114,
+      "sha256": "fd338daf6c995834b7e14eb068b95ac8fb08f10e10a21fdce2375e2146df9ff5"
+    },
+    {
+      "path": "src/la_poste/__init__.py",
+      "size_bytes": 612,
+      "sha256": "a95b93986dbefb6bd0deff0f6f7b0f341b78bb1c876e2540023a104bc0cbb3e5"
+    },
+    {
+      "path": "src/la_poste/__main__.py",
+      "size_bytes": 1995,
+      "sha256": "c8dea248cd17ce7c75c11b8a3b7c38745d90caa2878e4e1734a6efcdbe9430ee"
+    },
+    {
+      "path": "src/la_poste/envelopes.py",
+      "size_bytes": 4538,
+      "sha256": "b02f0606b26df8240049354594cf5d37f2239c087d1ad09a46157433e83ab08b"
+    },
+    {
+      "path": "src/la_poste/events.py",
+      "size_bytes": 12343,
+      "sha256": "435bf80811970b0d3c257e709f73f96879223271cfa028439ea8e14eaa8cf505"
+    },
+    {
+      "path": "src/la_poste/router.py",
+      "size_bytes": 21556,
+      "sha256": "5707de3083db3fb8940ff8afd59a28935123adf62a5ded77b138933633c9163a"
+    },
+    {
+      "path": "src/la_poste/scheduler.py",
+      "size_bytes": 3132,
+      "sha256": "b33aea6b479c129e0b77e0b55caf64e169225e3c28993b8ac9adf8153b054de4"
+    },
+    {
+      "path": "src/la_poste/transport.py",
+      "size_bytes": 2942,
+      "sha256": "15313a94bc23269204678dc627131fcf8681745999ef60481d1acfab17fc9abd"
+    },
+    {
+      "path": "src/la_poste/version.py",
+      "size_bytes": 22,
+      "sha256": "667d4a15b970b851e20d17510224670c14646cfb6d5a1e388ca6b9cc6da8bf41"
+    },
+    {
+      "path": "src/llm_work/__init__.py",
+      "size_bytes": 99,
+      "sha256": "a4215ff4d4fbba06dfb046dadc49a9e52c5de5df288a6449a3555f9c66747572"
+    },
+    {
+      "path": "src/llm_work/__main__.py",
+      "size_bytes": 49,
+      "sha256": "76fa916e93e0ae1a6c1bb51dcc0bcf289c014e9f760a47165f8a84401ccf41d7"
+    },
+    {
+      "path": "src/llm_work/cli.py",
+      "size_bytes": 4611,
+      "sha256": "234deb53aff18ad2e5d5cabf715d892fe6ef216e3c77c7e9434e944da23a235d"
+    },
+    {
+      "path": "src/llm_work/config.py",
+      "size_bytes": 5278,
+      "sha256": "bbf825dbc2a88e9ae044dac2fbbc460eb85338d65d5965a838e7e6e17aaebbf6"
+    },
+    {
+      "path": "src/llm_work/ollama.py",
+      "size_bytes": 4790,
+      "sha256": "df953db94292fea109bb197445d94529a8f83eae1c44ddd0210c4ada6444a330"
+    },
+    {
+      "path": "src/llm_work/poste_processor.py",
+      "size_bytes": 6634,
+      "sha256": "05a216d148516b2487dc59d5240552d2628ae07ef0a5f9bea1f8d7b1ad9e902b"
+    },
+    {
+      "path": "src/llm_work/prompt_parts/__init__.py",
+      "size_bytes": 247,
+      "sha256": "9e647eb7a3a0ff31dae5e631fb29eaf5e665a467d2a1cc0344176852d2731a1b"
+    },
+    {
+      "path": "src/llm_work/prompt_parts/corrections.py",
+      "size_bytes": 451,
+      "sha256": "36f376aea0be7b3502afa2370bc78a4d70f389685824f1e227d70b131fc018a2"
+    },
+    {
+      "path": "src/llm_work/prompt_parts/decode.py",
+      "size_bytes": 5546,
+      "sha256": "c8a158ee60f80773e743bdb35fd33a1163e7a2c0c251cfa9527927b64608d3a2"
+    },
+    {
+      "path": "src/llm_work/prompt_parts/encode.py",
+      "size_bytes": 8389,
+      "sha256": "67816eef4cd42bcbefe820ccd47e36f45c7be7b95eb3e4bfbb873351caa69121"
+    },
+    {
+      "path": "src/llm_work/prompt_parts/encode_causal.py",
+      "size_bytes": 7733,
+      "sha256": "7dee4e7e59ce4b300c96f3f6d1c0d3806c17d09d9841ced46ec3211d8c79210c"
+    },
+    {
+      "path": "src/llm_work/prompt_parts/system.py",
+      "size_bytes": 806,
+      "sha256": "dd844f2cd831aae9025428d57c4f51087f436ece41865bcfc7f7d505fe4efca9"
+    },
+    {
+      "path": "src/llm_work/prompts.py",
+      "size_bytes": 3479,
+      "sha256": "eb452d7f6ff164e594159b672c8dc5bbaccfac8def58b244013576f40b0f1c4c"
+    },
+    {
+      "path": "src/llm_work/schemas.py",
+      "size_bytes": 244,
+      "sha256": "81cf0ea2a878d06389be46f1b2e39b51ca7a67834ce853e2a76f7a8cdee09b53"
+    },
+    {
+      "path": "src/llm_work/service.py",
+      "size_bytes": 12069,
+      "sha256": "7c330ff536bf8c80a36891529c7cb82ad1e39625852d6c57267528581fed369a"
+    },
+    {
+      "path": "src/llm_work/version.py",
+      "size_bytes": 22,
+      "sha256": "667d4a15b970b851e20d17510224670c14646cfb6d5a1e388ca6b9cc6da8bf41"
+    },
+    {
+      "path": "src/llm_work/worker.py",
+      "size_bytes": 13624,
+      "sha256": "84ecf41581d6bdf4e11a7f5971576375004c5e2537fe0c80635ae132ba271e93"
+    },
+    {
+      "path": "src/project_runtime/__init__.py",
+      "size_bytes": 413,
+      "sha256": "03be219bd776814bc27909e44ebe56460758b2cc760f4b6ce62c5b2503a1784b"
+    },
+    {
+      "path": "src/project_runtime/__main__.py",
+      "size_bytes": 47,
+      "sha256": "79ee6f134c5c5193377cf9b189cbdcc3e2095e49ba9cec310114441c15a917c4"
+    },
+    {
+      "path": "src/project_runtime/cli.py",
+      "size_bytes": 2307,
+      "sha256": "cf6e938e7c82c19a5f32025a37ec56d1ead6f2104f199b69ce3e90b8896fb7d1"
+    },
+    {
+      "path": "src/project_runtime/codec_bridge.py",
+      "size_bytes": 5569,
+      "sha256": "4e1d988ac5b4ff926d1b0fc7bac974f0070d0c5dd669679034f082141cde5fec"
+    },
+    {
+      "path": "src/project_runtime/entity_service.py",
+      "size_bytes": 15983,
+      "sha256": "248136d0fdc61efc6183a379ed84b64347049ada08536dd9a164c204ce2d3ac8"
+    },
+    {
+      "path": "src/project_runtime/runtime.py",
+      "size_bytes": 16430,
+      "sha256": "98c04f6a4a9633666f1810907e01dc43bfe7348157770cbd8a3396dc633095d8"
+    },
+    {
+      "path": "src/project_runtime/runtime_loop.py",
+      "size_bytes": 5120,
+      "sha256": "488a4c176e26aae805a9fa7931001c9a74de67581f2fa289a7f99e7e7b25a2d9"
+    },
+    {
+      "path": "src/project_runtime/scaffold.py",
+      "size_bytes": 1632,
+      "sha256": "cb92489eb41b25c7a690e6a6d31f7439429c1b09318362a9dbadabfaeafc201c"
+    },
+    {
+      "path": "src/project_runtime/version.py",
+      "size_bytes": 22,
+      "sha256": "667d4a15b970b851e20d17510224670c14646cfb6d5a1e388ca6b9cc6da8bf41"
+    },
+    {
+      "path": "src/project_schema/__init__.py",
+      "size_bytes": 540,
+      "sha256": "eb1509d3bf45dc41975953651642612ade4f871ffb5114241966ca930b780364"
+    },
+    {
+      "path": "src/project_schema/configs.py",
+      "size_bytes": 5549,
+      "sha256": "c23c555d320e323150419af54cac2b308ea197ccf2ecde95f78b80a5e3dccc6e"
+    },
+    {
+      "path": "src/project_schema/entity_registry.py",
+      "size_bytes": 2285,
+      "sha256": "ac094e6ae298b27d26f58dba6b63e75dbea37e9b4df2f185d86accedbc31856d"
+    },
+    {
+      "path": "src/project_schema/project_config.py",
+      "size_bytes": 6433,
+      "sha256": "9734974e5e648c1740af05391f5f53115df86901f4ce26daa08bb0c08aa46996"
+    },
+    {
+      "path": "src/project_schema/validation.py",
+      "size_bytes": 643,
+      "sha256": "de253a88de6278060c798a845998f8adf292e0067a0fca30d7aac9fabca11b07"
+    },
+    {
+      "path": "src/project_schema/version.py",
+      "size_bytes": 22,
+      "sha256": "667d4a15b970b851e20d17510224670c14646cfb6d5a1e388ca6b9cc6da8bf41"
+    },
+    {
+      "path": "tests/__init__.py",
+      "size_bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "tests/campaign_controller/__init__.py",
+      "size_bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "tests/campaign_controller/test_controller.py",
+      "size_bytes": 4543,
+      "sha256": "bf761f5a1c274138cdaf6971503ab22fce6865e43c5a0259a12640449a6d8f21"
+    },
+    {
+      "path": "tests/campaign_controller/test_local_runtime.py",
+      "size_bytes": 1831,
+      "sha256": "0b284641fac2552085d950e033e094049c9353a1e83c56e3abbe5093b6f2f5da"
+    },
+    {
+      "path": "tests/campaign_controller/test_notifications.py",
+      "size_bytes": 1988,
+      "sha256": "172ab454364ba7f6096849a81a2057f0ff6e859a3a0724958b6fbb150b0d887f"
+    },
+    {
+      "path": "tests/campaign_controller/test_watchdog.py",
+      "size_bytes": 3823,
+      "sha256": "839b5d1878cc13c96d6a7f0b93bfc129311360a4605703c20a1846d3adebb9e5"
+    },
+    {
+      "path": "tests/causal_motor/__init__.py",
+      "size_bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "tests/causal_motor/test_answer_scope.py",
+      "size_bytes": 5866,
+      "sha256": "6234c4d898f210e49f6dd6b2dd63e6b272a6e2d41b9ef443e28893bf23798626"
+    },
+    {
+      "path": "tests/causal_motor/test_causal_dynamics_v3.py",
+      "size_bytes": 11530,
+      "sha256": "c52cfc996c805c12a7bab2954a99b128c536e8a9d9c4fb06c3ed8c70639d800e"
+    },
+    {
+      "path": "tests/causal_motor/test_causal_speech_motives.py",
+      "size_bytes": 6223,
+      "sha256": "18c658e3a84921201d69d78b4e112cf32e804dde482324bc60265547cbdc0797"
+    },
+    {
+      "path": "tests/causal_motor/test_communicative_payload.py",
+      "size_bytes": 6158,
+      "sha256": "4ffb609b5d71db584dbb2c5b0048116b662802acd58d4c697d54e3b9082ffd1e"
+    },
+    {
+      "path": "tests/causal_motor/test_content_competition.py",
+      "size_bytes": 4773,
+      "sha256": "f1159f93615d250d4334287071d72fbe736d9cbaf5723062725aef5d39dd48f2"
+    },
+    {
+      "path": "tests/causal_motor/test_core.py",
+      "size_bytes": 23246,
+      "sha256": "c22ddff5f97788f28ab60cbc3c979da49bb8a0f164f207acaf29f4c65e7fe58f"
+    },
+    {
+      "path": "tests/causal_motor/test_decode_context_bound.py",
+      "size_bytes": 2810,
+      "sha256": "4d80aa4200ffe539d9d2db8050360f27eadc304a1a2d78d3e0028f5517ee9fff"
+    },
+    {
+      "path": "tests/causal_motor/test_event_driven.py",
+      "size_bytes": 9481,
+      "sha256": "6459cb1eb7062c01a977ab73a4bc0fca27ea4cce402b839a4efba48875cbc8ad"
+    },
+    {
+      "path": "tests/causal_motor/test_intent_hyperspace_dynamics.py",
+      "size_bytes": 7483,
+      "sha256": "637723185419dcc20b33b697fc2b0dbd36ff36f135d2ed72037aebe812544c51"
+    },
+    {
+      "path": "tests/causal_motor/test_live_behavior_v3_repairs.py",
+      "size_bytes": 12458,
+      "sha256": "3a1df1f3092cc825bbaca879fe15fb8efb88462367388e39b63b73a1f2b934f0"
+    },
+    {
+      "path": "tests/causal_motor/test_live_dialogue_regressions.py",
+      "size_bytes": 7282,
+      "sha256": "fda6607e299b5fa17cab378d7e3791a99161c0ee0da77c398aded4f4863e4eee"
+    },
+    {
+      "path": "tests/causal_motor/test_live_dialogue_regressions_round2.py",
+      "size_bytes": 5678,
+      "sha256": "118e323e0a552c8b09ac15e8437d14f79c6b0ae0b6dec247c7c1998a81eda728"
+    },
+    {
+      "path": "tests/causal_motor/test_nora_owned_context.py",
+      "size_bytes": 3563,
+      "sha256": "42947a3481b7f81c8081bb8e70d673f972d96a2c9e5fe483e44cc59c008958bd"
+    },
+    {
+      "path": "tests/causal_motor/test_regressions_042.py",
+      "size_bytes": 5042,
+      "sha256": "633aaf04ced3949e7351994b221b474472834c4fe14336d2f5b970d6d3aea780"
+    },
+    {
+      "path": "tests/causal_motor/test_self_perception.py",
+      "size_bytes": 6694,
+      "sha256": "78b2980ec11f79e97ec0574789e6bc6b344a8455a25905b84e719b59da788822"
+    },
+    {
+      "path": "tests/causal_motor/test_state.py",
+      "size_bytes": 5074,
+      "sha256": "44f1539b1eda3f872e247ebd357ab22e7c84eb6f392dcc23aaa4a9b8b37e197a"
+    },
+    {
+      "path": "tests/chat_cli/__init__.py",
+      "size_bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "tests/chat_cli/test_intent_and_terminal.py",
+      "size_bytes": 3730,
+      "sha256": "7ad5d8727343efe5d9df1ea17b30c97bacf19181246069fcc6dafa14f93957b2"
+    },
+    {
+      "path": "tests/chat_ui/test_gateway.py",
+      "size_bytes": 4669,
+      "sha256": "31dfff155d81662efea8f680eac500796fce29215b0d5aa9f6a8a61cdc5ad8b2"
+    },
+    {
+      "path": "tests/codec_protocol/__init__.py",
+      "size_bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "tests/codec_protocol/test_causal_speech_agency.py",
+      "size_bytes": 2966,
+      "sha256": "8d499a7cb05175597eb9c5762bc9b3e34238254d0a707ca7dd35c33726fcd003"
+    },
+    {
+      "path": "tests/codec_protocol/test_causal_transport_hygiene.py",
+      "size_bytes": 6554,
+      "sha256": "1fe6e4e8023c456d527068f620be2e2600860ef001e8f4bd6b59d02887057961"
+    },
+    {
+      "path": "tests/codec_protocol/test_compact_hyperspace_access.py",
+      "size_bytes": 972,
+      "sha256": "0b83454a075ab3cbabbefec8572b2302d2524590ad4a3dcc532b0a597c589ea7"
+    },
+    {
+      "path": "tests/codec_protocol/test_output_intent_v3.py",
+      "size_bytes": 4628,
+      "sha256": "f3e0e041f802b70500a292253bfed403b914b159241260782259068724da0c92"
+    },
+    {
+      "path": "tests/codec_protocol/test_parametric.py",
+      "size_bytes": 4914,
+      "sha256": "190e95a92f08c6d601dadee69de9b9149b0d3e4ae761ac5e7e845e8fcf805a15"
+    },
+    {
+      "path": "tests/codec_protocol/test_poste_codec_transport.py",
+      "size_bytes": 4471,
+      "sha256": "269f16230e49f05335cb9c1658afa64fcaf6f3828c4f746420744078438364b4"
+    },
+    {
+      "path": "tests/codec_protocol/test_semantic_regressions.py",
+      "size_bytes": 2813,
+      "sha256": "3a91e565c5be02f94f862110c0d3ed38d6048120b84d8da40796a89b9e98bba3"
+    },
+    {
+      "path": "tests/fixtures/__init__.py",
+      "size_bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "tests/fixtures/legacy_harness.py",
+      "size_bytes": 18596,
+      "sha256": "25f5c09b6389e7987b7c9bc33ad0742c672308422e215fc3ab0e95289e98df59"
+    },
+    {
+      "path": "tests/fixtures/synthetic_codec.py",
+      "size_bytes": 23581,
+      "sha256": "013548e40785edbae7cf27c78f49001213f8853ac455565bf570f47cf6e6b4ef"
+    },
+    {
+      "path": "tests/fixtures/v084_reference_conversation.json",
+      "size_bytes": 3044,
+      "sha256": "0c411ec8aed622f3f8deba59c14628fedfe86c0ff71f13a439d93b2fd43f2ba5"
+    },
+    {
+      "path": "tests/integration/__init__.py",
+      "size_bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "tests/integration/test_codec_boundary.py",
+      "size_bytes": 6130,
+      "sha256": "ef69830d93ee0eb405fdabe8001ad24bdd7f0a43908fc14359753b6a37c9267b"
+    },
+    {
+      "path": "tests/integration/test_hardening.py",
+      "size_bytes": 20736,
+      "sha256": "fe51a73878ce7a4c72a1ad57b70e1ffa027827e6243614fb3edbfcf030f9c125"
+    },
+    {
+      "path": "tests/integration/test_messaging_multi_entity.py",
+      "size_bytes": 8368,
+      "sha256": "b5ee6cec8e5ec6b9fbe44fe42168551e1d83bdd14e485fcda409ef1093747286"
+    },
+    {
+      "path": "tests/integration/test_path_migration.py",
+      "size_bytes": 2766,
+      "sha256": "c10d800fa60bb3aedec55f03b7d17412c440e3ce01ef89e73b323e04473c7d8b"
+    },
+    {
+      "path": "tests/integration/test_v084_behavioral_equivalence.py",
+      "size_bytes": 3439,
+      "sha256": "7bcea997b8261cb57d1feb82b698a57186b3b341a0d696350423e9ef0b3e7ca4"
+    },
+    {
+      "path": "tests/la_poste/__init__.py",
+      "size_bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "tests/la_poste/test_events.py",
+      "size_bytes": 1634,
+      "sha256": "781bf571fc5c8bdd5e8ac8cad523374b20e02cd06e0252881bb92628549d4953"
+    },
+    {
+      "path": "tests/la_poste/test_router.py",
+      "size_bytes": 1833,
+      "sha256": "608a41c8802fa8595bbfcf98b40a0df3705b2c680d320cf6c945fdd315252c09"
+    },
+    {
+      "path": "tests/la_poste/test_typed_transport.py",
+      "size_bytes": 2620,
+      "sha256": "8ba11b9329367ff8a56bc6f64d6a7912599bf8237de287f7b063ebeb08a44aa8"
+    },
+    {
+      "path": "tests/llm_work/__init__.py",
+      "size_bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "tests/llm_work/test_causal_prompt_contract.py",
+      "size_bytes": 6118,
+      "sha256": "799eaaa5e5356e5502dac80a2d93a77829ead60a9fdbe68aeb0752254164f161"
+    },
+    {
+      "path": "tests/llm_work/test_expression_provenance.py",
+      "size_bytes": 4697,
+      "sha256": "fa0816d10ed93cff821ff342566be1f493184500467ff49a160ad13b665da665"
+    },
+    {
+      "path": "tests/llm_work/test_llm_engine.py",
+      "size_bytes": 21326,
+      "sha256": "cc1d7edebb68dd7c24fdc9d5dbbc9649ca15cb1783067941782acc54de40b27a"
+    },
+    {
+      "path": "tests/project_runtime/__init__.py",
+      "size_bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "tests/project_runtime/test_architecture.py",
+      "size_bytes": 16223,
+      "sha256": "227c538b04aa4dedde00db1bb516e0d718cf7deead0b88feafa4eba5462f4260"
+    },
+    {
+      "path": "tests/project_runtime/test_event_driven_life.py",
+      "size_bytes": 9371,
+      "sha256": "dbeb516f4eea09131795ad1af6665f41e65c1d469446f08c41d9023c78e50e22"
+    },
+    {
+      "path": "tests/test_chat_ui_transport.py",
+      "size_bytes": 946,
+      "sha256": "735f40c99acf4f4163493a865acc5951ded09fdfc200dff4e101d9808bc26aef"
+    },
+    {
+      "path": "tests/test_codec_obedience_boundary.py",
+      "size_bytes": 3911,
+      "sha256": "22767d9375970e98af1c7dd19035c8e4a5e3165f4991053c1f80969827929ea1"
+    },
+    {
+      "path": "tests/test_conversation_causality_contract.py",
+      "size_bytes": 10490,
+      "sha256": "2a5654c71ebf582a805ce964d7ee8a220156d1d55f36505b280c76c66b4e63aa"
+    },
+    {
+      "path": "tools/__init__.py",
+      "size_bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "tools/campaign_smoke_worker.py",
+      "size_bytes": 1166,
+      "sha256": "195721e3132524fce3dd3606b17cb8d88e6fe31da25e948e0995cf4ab1bf71d3"
+    },
+    {
+      "path": "tools/generate_manifest.py",
+      "size_bytes": 6817,
+      "sha256": "19c6adbb028d46f864defaa012041359ac908395a409e340175e273d941d8986"
+    },
+    {
+      "path": "tools/migrations/__init__.py",
+      "size_bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "tools/migrations/project_n_084_to_project_c.py",
+      "size_bytes": 2673,
+      "sha256": "dae7b43bb89765c68738875e8bc46f20fed636ecb7b9d9bc6b274f78ae7e7dc5"
+    }
+  ]
 }
