@@ -73,11 +73,10 @@ def frame_for(*, domain: str = "language_understanding", qtype: str = "understan
 
 
 class V050ParametricDecoderTests(unittest.TestCase):
-    def test_components_start_project_c_lineage_at_v010(self):
-        self.assertEqual(projet_n.__version__, "0.1.0")
-        self.assertEqual(n_llm_engine.__version__, "0.1.0")
-        # Les composants sont désormais versionnés indépendamment ; une égalité actuelle
-        # n'est plus une contrainte architecturale.
+    def test_components_report_current_project_c_distribution_version(self):
+        self.assertEqual(projet_n.__version__, "0.2.0")
+        self.assertEqual(n_llm_engine.__version__, "0.2.0")
+        # Les composants sont versionnés indépendamment des protocoles et schémas de données.
 
     def test_parametric_projection_has_fixed_101_axes(self):
         decoded = validate_decode_frame(frame_for())
