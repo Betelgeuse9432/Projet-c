@@ -62,8 +62,13 @@ if command -v git >/dev/null 2>&1; then
   fi
 fi
 
-if [[ ! -f "$TEMPLATE" ]]; then
-  echo "Template de campagne introuvable: $TEMPLATE" >&2
+if [[ "$TEMPLATE" = /* ]]; then
+  TEMPLATE_PATH="$TEMPLATE"
+else
+  TEMPLATE_PATH="$ROOT/$TEMPLATE"
+fi
+if [[ ! -f "$TEMPLATE_PATH" ]]; then
+  echo "Template de campagne introuvable: $TEMPLATE_PATH" >&2
   exit 2
 fi
 
@@ -131,7 +136,7 @@ fi
 LOCAL_CONFIG="$ROOT/config/campaign_controller.local.json"
 RUNTIME_CONFIG="$ROOT/config/runtime.local.json"
 BOOST_ARGS=(
-  --template "$ROOT/$TEMPLATE"
+  --template "$TEMPLATE_PATH"
   --campaign-config "$LOCAL_CONFIG"
   --runtime-config "$RUNTIME_CONFIG"
 )
@@ -146,6 +151,35 @@ if [[ "$MODE" == "test" ]]; then
 fi
 
 "$VENV/bin/project-c-booster" "${BOOST_ARGS[@]}"
+
+# Si le boosteur a été lancé avec sudo, les secrets 0600 doivent appartenir
+# à l'utilisateur qui exécutera les services, pas à root.
+if [[ "$EUID" -eq 0 && "$RUN_USER" != "root" ]]; then
+  RUN_GROUP="$(id -gn "$RUN_USER")"
+  chown "$RUN_USER:$RUN_GROUP" "$LOCAL_CONFIG" "$RUNTIME_CONFIG"
+fi
+
+if [[ "$MODE" == "production" ]]; then
+  "$VENV/bin/python" - "$LOCAL_CONFIG" "$RUNTIME_CONFIG" <<'PY'
+import json
+import sys
+
+campaign_path, runtime_path = sys.argv[1:3]
+with open(campaign_path, encoding="utf-8") as handle:
+    campaign = json.load(handle)
+with open(runtime_path, encoding="utf-8") as handle:
+    runtime = json.load(handle)
+deadman = campaign.get("deadman") or {}
+environment = runtime.get("environment") or {}
+url_env = str(deadman.get("url_env", "PROJECT_C_DEADMAN_URL"))
+if not deadman.get("enabled") or not str(environment.get(url_env, "")).strip():
+    raise SystemExit(
+        "Mode production refusé: dead-man externe absent. "
+        "Relance avec --reconfigure et fournis PROJECT_C_DEADMAN_URL."
+    )
+PY
+fi
+
 "$VENV/bin/project-c-campaign" doctor --config "$LOCAL_CONFIG"
 
 if [[ "$NO_SYSTEMD" -eq 1 ]]; then
