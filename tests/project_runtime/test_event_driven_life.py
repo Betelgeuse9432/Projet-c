@@ -92,7 +92,9 @@ def test_human_message_is_accepted_by_nora_and_opens_motor_authored_decode_job_w
             assert job.task == "decode_message"
             assert "llm_instruction" in job.request
             assert "toc toc" in job.request["llm_instruction"]["prompt"]
-            assert "nora" not in router.pending_recipients(envelope.message_id)
+            assert _wait_until(
+                lambda: "nora" not in router.pending_recipients(envelope.message_id)
+            )
             assert host.loops["nora"].last_error is None
         finally:
             host.stop()
