@@ -14,7 +14,7 @@ usage() {
 Usage: bash ops/booster/bootstrap.sh [options]
 
 Options:
-  --test                 test bout-en-bout avec le worker smoke; dead-man externe facultatif
+  --test                 test bout-en-bout; dead-man externe facultatif; charge définie par --template
   --production           mode par défaut; exige un dead-man externe
   --template PATH        JSON modèle de campagne (défaut: config/campaign_controller.example.json)
   --campaign-id ID       identifiant explicite; sinon généré automatiquement
@@ -135,6 +135,18 @@ fi
 
 LOCAL_CONFIG="$ROOT/config/campaign_controller.local.json"
 RUNTIME_CONFIG="$ROOT/config/runtime.local.json"
+
+# Réécrire la configuration pendant qu'une campagne tourne créerait deux réalités concurrentes :
+# le contrôleur garderait l'ancienne config en mémoire alors que watchdog/CLI liraient la nouvelle.
+# Surtout, le boosteur ne doit jamais usurper l'autorité d'arrêt manuel de l'utilisateur.
+if [[ "$RECONFIGURE" -eq 1 ]] && command -v systemctl >/dev/null 2>&1; then
+  if systemctl is-active --quiet project-c-campaign.service 2>/dev/null; then
+    echo "Reconfiguration refusée: project-c-campaign.service est encore actif." >&2
+    echo "Arrête d'abord proprement la campagne avec project-c-campaign stop, puis relance le boosteur." >&2
+    exit 2
+  fi
+fi
+
 BOOST_ARGS=(
   --template "$TEMPLATE_PATH"
   --campaign-config "$LOCAL_CONFIG"
@@ -279,9 +291,16 @@ WantedBy=timers.target
 EOF
 
 $SUDO systemctl daemon-reload
-$SUDO systemctl enable --now project-c-watchdog.service
-$SUDO systemctl enable --now project-c-heartbeat.timer
-$SUDO systemctl enable --now project-c-campaign.service
+$SUDO systemctl enable project-c-watchdog.service
+$SUDO systemctl enable project-c-heartbeat.timer
+$SUDO systemctl enable project-c-campaign.service
+
+# Watchdog garde CampaignConfig en mémoire et le timer garde son intervalle actif. Un simple
+# enable --now ne recharge donc pas une nouvelle campagne. On redémarre uniquement ces deux
+# services auxiliaires; la campagne elle-même n'est jamais stoppée automatiquement ici.
+$SUDO systemctl restart project-c-watchdog.service
+$SUDO systemctl restart project-c-heartbeat.timer
+$SUDO systemctl start project-c-campaign.service
 
 state_value() {
   "$VENV/bin/project-c-campaign" status --config "$LOCAL_CONFIG" 2>/dev/null | \
