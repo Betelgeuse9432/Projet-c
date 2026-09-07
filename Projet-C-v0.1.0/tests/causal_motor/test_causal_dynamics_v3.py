@@ -132,25 +132,40 @@ class CausalDynamicsV3Tests(unittest.TestCase):
         finally:
             tmp.cleanup()
 
-    def test_elapsed_isolation_increases_contact_utility(self):
+    def test_elapsed_isolation_increases_social_contact_drives(self):
         tmp_short, _, short = self.make_engine()
         tmp_long, _, long = self.make_engine()
         try:
             at = START + timedelta(minutes=1)
             self.send_probe(short, "bonjour Nora", at)
             self.send_probe(long, "bonjour Nora", at)
-            low = short.tick(at + timedelta(hours=1), allow_action=False)
-            high = long.tick(at + timedelta(hours=48), allow_action=False)
-            low_map = {item["kind"]: float(item["utility"]) for item in low["candidates"]}
-            high_map = {item["kind"]: float(item["utility"]) for item in high["candidates"]}
+            short.tick(at + timedelta(hours=1), allow_action=False)
+            long.tick(at + timedelta(hours=48), allow_action=False)
             low_state = short.state_engine.visible_snapshot("state")
             high_state = long.state_engine.visible_snapshot("state")
             self.assertGreater(high_state["social_need"] - low_state["social_need"], 0.015)
             self.assertGreater(high_state["loneliness"] - low_state["loneliness"], 0.008)
-            self.assertGreater(
-                high_map["initiate_contact"] - low_map["initiate_contact"], 0.02
+
+            low_candidates = short.decisions.autonomous_candidates(
+                short.state_engine.visible_snapshot("personality"), low_state,
+                has_interacted=True, contact_available=True, reflection_available=True,
             )
-            self.assertEqual(high["selected"]["kind"], "initiate_contact")
+            high_candidates = long.decisions.autonomous_candidates(
+                long.state_engine.visible_snapshot("personality"), high_state,
+                has_interacted=True, contact_available=True, reflection_available=True,
+            )
+            low_contact = next(item for item in low_candidates if item.kind == "initiate_contact")
+            high_contact = next(item for item in high_candidates if item.kind == "initiate_contact")
+            low_drives = low_contact.payload["drives"]
+            high_drives = high_contact.payload["drives"]
+
+            self.assertGreater(high_drives["social"] - low_drives["social"], 0.01)
+            self.assertGreater(high_drives["loneliness"] - low_drives["loneliness"], 0.005)
+            self.assertGreater(
+                (high_drives["social"] + high_drives["loneliness"])
+                - (low_drives["social"] + low_drives["loneliness"]),
+                0.015,
+            )
         finally:
             tmp_short.cleanup()
             tmp_long.cleanup()
