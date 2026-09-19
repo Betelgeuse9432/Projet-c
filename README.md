@@ -138,6 +138,7 @@ La distribution Projet C est en **0.2.0**. Les versions de protocole, de modèle
 ## Documentation principale
 
 - `docs/ARCHITECTURE.md` : architecture canonique ;
+- `docs/AGENT_RUNTIME_SELF_IMPROVEMENT.md` : évolution proposée vers `agent_runtime`, auto-amélioration niveau 1 autonome, développement niveau 2 limité au lab et niveau 3 sous validation humaine ;
 - `docs/BRANCH_AUDIT_2026-09-07.md` : photographie et consolidation des branches ;
 - `docs/VALIDATION_V0.1.md` : validation historique de la migration initiale ;
 - `docs/VALIDATION_V0.2.md` : validation de la consolidation actuelle ;
