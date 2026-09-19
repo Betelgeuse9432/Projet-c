@@ -406,7 +406,7 @@ Sa responsabilité est strictement opérationnelle : recevoir une tâche décid�
 
 Il ne devient jamais propriétaire de la mémoire, de l'identité, des objectifs fondamentaux ou de la décision causale.
 
-L'auto-amélioration associée n'est pas un objectif racine permanent : elle reste une capacité latente, susceptible d'être activée lorsqu'une limitation interne devient causalement pertinente pour un objectif déjà poursuivi. Elle est divisée en trois niveaux :
+L'auto-amélioration associée n'a aucun statut causal privilégié : une envie de s'améliorer est un objectif ordinaire parmi les autres, soumis aux mêmes mécanismes d'apparition, de priorité, de décroissance, d'abandon et de suppression. Les trois niveaux ci-dessous ne gouvernent que ce que le système est autorisé à modifier lorsqu'un tel objectif est effectivement poursuivi :
 
 1. adaptation interne bornée, autonome en production pour les paramètres explicitement déclarés mutables ;
 2. amélioration logicielle autonome uniquement dans `Betelgeuse9432/Projet-C-lab`, sans droit de promotion ;
