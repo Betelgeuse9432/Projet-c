@@ -313,98 +313,76 @@ Une barrière de sécurité n'est pas considérée fiable si elle dépend unique
 
 ---
 
-## 7 bis. L'auto-amélioration n'est pas un objectif primaire
+## 7 bis. L'auto-amélioration est un objectif ordinaire
 
-L'auto-amélioration ne constitue **ni un but de vie, ni un objectif global permanent, ni une priorité par défaut** de Nora.
+L'auto-amélioration ne possède **aucun statut spécial dans le moteur causal**.
 
-Elle doit rester une capacité latente qui devient pertinente lorsqu'une limite concrète est rencontrée dans la poursuite d'autres objectifs.
-
-Le déclenchement doit provenir d'un constat causal tel que :
-
-- échecs répétés sur une même classe de situation ;
-- incapacité à atteindre un objectif pourtant jugé important ;
-- coût excessif en temps, calcul ou ressources ;
-- contradiction récurrente dans les décisions ;
-- besoin d'une capacité absente ;
-- dégradation mesurée de performances ;
-- frustration ou tension fonctionnelle issue d'une limitation persistante ;
-- retour externe indiquant qu'un comportement est insuffisant ;
-- comparaison avec une solution connue montrant une faiblesse utile à corriger.
-
-Le moteur causal ne doit donc pas produire en continu :
+Si Nora développe une envie du type :
 
 ```text
-objectif = m'améliorer
+"j'aimerais mieux comprendre X"
+"j'aimerais être plus efficace sur Y"
+"j'aimerais corriger cette limitation"
+"j'aimerais améliorer telle partie de mon fonctionnement"
 ```
 
-mais plutôt :
+cette envie doit être représentée exactement comme n'importe quelle autre envie ou objectif de l'entité.
+
+Elle :
+
+- entre dans la même liste d'envies/objectifs ;
+- reçoit sa priorité par les mêmes mécanismes causaux ;
+- entre en concurrence avec les autres intentions ;
+- peut gagner ou perdre en importance ;
+- peut être différée ;
+- peut être reformulée ;
+- peut être satisfaite ;
+- peut être abandonnée ;
+- peut être supprimée si Nora n'y trouve plus d'intérêt.
+
+Aucun mécanisme spécial ne doit forcer l'apparition, le maintien ou le retour d'un objectif d'auto-amélioration.
+
+Le moteur ne doit pas contenir de logique du type :
 
 ```text
-objectif courant
-    -> obstacle / limite rencontrée
-    -> attribution causale de la limite
-    -> estimation de son importance
-    -> éventuelle intention d'amélioration
+si limitation détectée:
+    créer objectif d'amélioration
 ```
 
-Une intention d'amélioration doit entrer en concurrence avec les autres intentions normales de Nora et peut être :
-
-- ignorée ;
-- reportée ;
-- abandonnée ;
-- reprise plus tard ;
-- jugée non rentable ;
-- remplacée par une adaptation comportementale sans modification du système.
-
-Le simple fait qu'une amélioration soit techniquement possible ne la rend pas désirable.
-
-### Critère de déclenchement
-
-Une amélioration ne devrait être envisagée que si la limitation est suffisamment :
-
-- répétée ou significative ;
-- attribuable à son propre fonctionnement plutôt qu'au monde extérieur ;
-- importante pour un objectif réellement poursuivi ;
-- améliorable avec un coût et un risque acceptables.
-
-Le système doit conserver la possibilité de conclure :
+ni :
 
 ```text
-"Cette limite existe, mais elle n'est pas assez importante pour justifier une modification."
+self_improvement = toujours_actif
 ```
 
-### Conséquence architecturale
+Une limitation, un échec, une comparaison ou une frustration peuvent naturellement contribuer à faire émerger une envie d'amélioration par les mécanismes causaux ordinaires, mais ils ne constituent pas un déclencheur codé spécialement pour cela.
 
-Il ne doit exister aucun scheduler ou objectif racine du type :
+La capacité technique d'auto-amélioration existe donc indépendamment du désir de l'utiliser.
 
 ```text
-self_improvement = always_on
+capacité disponible != objectif obligatoire
 ```
 
-L'auto-amélioration est une **réponse possible à une expérience de limitation**, pas une pulsion centrale indépendante des autres buts.
+Si aucun objectif d'amélioration n'existe dans l'état causal de Nora, aucune amélioration ne doit être lancée simplement parce que le système sait techniquement le faire.
 
 ## 8. Cycle d'amélioration autonome
 
-Le cycle cible n'est déclenché que lorsqu'une limitation devient causalement pertinente pour un objectif existant :
+Le cycle d'amélioration n'est exécuté que lorsqu'un objectif ordinaire de Nora demande effectivement une modification de son fonctionnement.
+
+Le moteur causal ne distingue pas cet objectif par sa nature. La classification spéciale commence uniquement au moment où l'intention doit être exécutée, afin de déterminer ce que le système a techniquement le droit de modifier.
 
 ```text
-1. poursuite d'un objectif ordinaire
-2. obstacle ou faiblesse rencontrée
-3. attribution causale : interne, externe ou mixte
-4. estimation de l'importance de la limite
-5. décision éventuelle de lancer une amélioration
-6. caractérisation mesurable
-7. hypothèse d'amélioration
-8. classification niveau 1 / 2 / 3
-9. expérimentation autorisée
-10. tests et mesures
-11. comparaison avec la référence
-12. conservation, rejet ou abandon
-13. journalisation
-14. retour à l'activité normale
+envie / objectif ordinaire
+    -> intention
+    -> cette intention implique-t-elle une modification de soi ?
+        -> non : exécution normale
+        -> oui : classification niveau 1 / 2 / 3
+    -> expérimentation autorisée
+    -> observations
+    -> retour au moteur causal
 ```
 
-Si l'étape 4 ou 5 conclut que la limite est mineure, non prioritaire, externe ou trop coûteuse à corriger, aucun cycle d'amélioration n'est lancé.
+Le mécanisme de niveaux 1/2/3 est donc un **contrôle d'autorité sur l'action**, pas un mécanisme de génération ou de conservation des envies.
 
 ### Niveau 1
 
