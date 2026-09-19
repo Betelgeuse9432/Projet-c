@@ -313,23 +313,98 @@ Une barrière de sécurité n'est pas considérée fiable si elle dépend unique
 
 ---
 
-## 8. Cycle d'amélioration autonome
+## 7 bis. L'auto-amélioration n'est pas un objectif primaire
 
-Le cycle cible est :
+L'auto-amélioration ne constitue **ni un but de vie, ni un objectif global permanent, ni une priorité par défaut** de Nora.
+
+Elle doit rester une capacité latente qui devient pertinente lorsqu'une limite concrète est rencontrée dans la poursuite d'autres objectifs.
+
+Le déclenchement doit provenir d'un constat causal tel que :
+
+- échecs répétés sur une même classe de situation ;
+- incapacité à atteindre un objectif pourtant jugé important ;
+- coût excessif en temps, calcul ou ressources ;
+- contradiction récurrente dans les décisions ;
+- besoin d'une capacité absente ;
+- dégradation mesurée de performances ;
+- frustration ou tension fonctionnelle issue d'une limitation persistante ;
+- retour externe indiquant qu'un comportement est insuffisant ;
+- comparaison avec une solution connue montrant une faiblesse utile à corriger.
+
+Le moteur causal ne doit donc pas produire en continu :
 
 ```text
-1. fonctionnement normal
-2. observation d'une faiblesse
-3. caractérisation mesurable
-4. hypothèse d'amélioration
-5. classification niveau 1 / 2 / 3
-6. expérimentation autorisée
-7. tests et mesures
-8. comparaison avec la référence
-9. conservation ou rejet
-10. journalisation
-11. nouvelle observation
+objectif = m'améliorer
 ```
+
+mais plutôt :
+
+```text
+objectif courant
+    -> obstacle / limite rencontrée
+    -> attribution causale de la limite
+    -> estimation de son importance
+    -> éventuelle intention d'amélioration
+```
+
+Une intention d'amélioration doit entrer en concurrence avec les autres intentions normales de Nora et peut être :
+
+- ignorée ;
+- reportée ;
+- abandonnée ;
+- reprise plus tard ;
+- jugée non rentable ;
+- remplacée par une adaptation comportementale sans modification du système.
+
+Le simple fait qu'une amélioration soit techniquement possible ne la rend pas désirable.
+
+### Critère de déclenchement
+
+Une amélioration ne devrait être envisagée que si la limitation est suffisamment :
+
+- répétée ou significative ;
+- attribuable à son propre fonctionnement plutôt qu'au monde extérieur ;
+- importante pour un objectif réellement poursuivi ;
+- améliorable avec un coût et un risque acceptables.
+
+Le système doit conserver la possibilité de conclure :
+
+```text
+"Cette limite existe, mais elle n'est pas assez importante pour justifier une modification."
+```
+
+### Conséquence architecturale
+
+Il ne doit exister aucun scheduler ou objectif racine du type :
+
+```text
+self_improvement = always_on
+```
+
+L'auto-amélioration est une **réponse possible à une expérience de limitation**, pas une pulsion centrale indépendante des autres buts.
+
+## 8. Cycle d'amélioration autonome
+
+Le cycle cible n'est déclenché que lorsqu'une limitation devient causalement pertinente pour un objectif existant :
+
+```text
+1. poursuite d'un objectif ordinaire
+2. obstacle ou faiblesse rencontrée
+3. attribution causale : interne, externe ou mixte
+4. estimation de l'importance de la limite
+5. décision éventuelle de lancer une amélioration
+6. caractérisation mesurable
+7. hypothèse d'amélioration
+8. classification niveau 1 / 2 / 3
+9. expérimentation autorisée
+10. tests et mesures
+11. comparaison avec la référence
+12. conservation, rejet ou abandon
+13. journalisation
+14. retour à l'activité normale
+```
+
+Si l'étape 4 ou 5 conclut que la limite est mineure, non prioritaire, externe ou trop coûteuse à corriger, aucun cycle d'amélioration n'est lancé.
 
 ### Niveau 1
 
