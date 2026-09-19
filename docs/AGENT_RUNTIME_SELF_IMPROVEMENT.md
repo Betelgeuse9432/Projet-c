@@ -14,6 +14,18 @@ L'agent n'est jamais propriétaire de l'identité, de la mémoire causale, des o
 
 ---
 
+## Invariant préalable : aucun contenu d'instance codé en dur
+
+L'introduction d'agents et de capacités d'auto-amélioration ne crée aucune exception au principe d'émergence causale de Projet C.
+
+Aucune envie d'utiliser un agent, aucun objectif d'amélioration, aucune préférence pour une stratégie, aucun état interne et aucune décision propre à Nora ne doit être injecté spécialement par le code.
+
+`agent_runtime` fournit une **capacité d'action**. Il ne fournit jamais une **raison de l'utiliser**.
+
+Cette raison doit provenir de l'état causal courant de l'instance, lui-même produit par son histoire événementielle.
+
+Les niveaux 1/2/3 décrits plus bas contrôlent uniquement les permissions lorsqu'une intention existe déjà. Ils ne génèrent aucune intention.
+
 ## 1. Objectif
 
 Projet C doit pouvoir dépasser le modèle :
