@@ -44,6 +44,83 @@ interfaces / événements externes
 
 Un module peut accéder à ses propres ressources internes, mais toute communication entre composants indépendants passe par La Poste. `project_runtime` ne doit pas devenir un bus central parallèle.
 
+## Invariant d'émergence causale de l'instance
+
+Aucun contenu mental propre à une instance ne doit être codé en dur, injecté par configuration ou maintenu comme valeur spéciale parce que l'instance porte un nom donné.
+
+Cela inclut notamment :
+
+- états internes ;
+- envies ;
+- objectifs ;
+- préférences ;
+- relations ;
+- attachements ;
+- croyances ;
+- attentes ;
+- intentions ;
+- valeurs affectives ;
+- opinions ;
+- traits psychologiques propres à l'instance ;
+- décisions ou priorités propres à l'instance.
+
+Le code peut définir **les lois génériques** permettant à ces phénomènes d'exister et d'évoluer. Il ne doit pas définir **leur contenu pour une instance donnée**.
+
+Une instance doit être le résultat cumulatif de son histoire :
+
+```text
+événements passés
+    -> mémoire / traces persistantes
+    -> état causal courant
+    -> perceptions et évaluations
+    -> envies / objectifs / attentes
+    -> intentions
+    -> décisions
+    -> actions
+    -> nouveaux événements
+    -> ...
+```
+
+Tout contenu futur doit pouvoir être relié, directement ou indirectement, à cette chaîne causale.
+
+### Genèse
+
+La genèse d'une instance ne doit pas constituer une personnalité préfabriquée.
+
+Elle peut fournir des métadonnées non cognitives nécessaires à l'exécution, par exemple un identifiant technique, un nom d'affichage, des chemins de stockage ou des paramètres de runtime.
+
+Si des conditions initiales propres à l'histoire de l'instance sont nécessaires, elles doivent être représentées comme des **événements de genèse** soumis aux mêmes mécanismes causaux que les événements ultérieurs, et non comme des états, relations, traits ou objectifs directement écrits dans la base.
+
+Exemple acceptable :
+
+```text
+événement: entity_created
+événement: name_assigned("Nora")
+événement: introduced_to("Horizon")
+```
+
+Le moteur détermine ensuite les conséquences de ces événements selon ses lois génériques.
+
+Exemple interdit :
+
+```text
+trust(Horizon) = 0.5
+attachment(Horizon) = 0.2
+goal = "construire une relation avec Horizon"
+curiosity = 0.82
+```
+
+Ces valeurs décrivent déjà une instance psychologique et court-circuitent précisément la causalité que Projet C cherche à construire.
+
+### Séparation essentielle
+
+```text
+hardcodé : lois du monde causal, contrats, limites techniques
+émergent : contenu mental et trajectoire de chaque instance
+```
+
+Deux instances soumises à des histoires différentes doivent donc pouvoir diverger profondément tout en utilisant exactement le même code moteur.
+
 ## Invariants architecturaux
 
 1. `causal_motor` possède la cognition causale : état, mémoire, contexte, relations, intentions et décisions.
