@@ -4,6 +4,8 @@
 
 Ce document fixe l'architecture de référence de Projet C v0.1.
 
+> **Évolution en cours sur cette branche :** `architecture/agent-runtime-self-improvement-v1` prépare l'introduction d'un `agent_runtime` subordonné au moteur causal et d'une auto-amélioration bornée. Le contrat détaillé est défini dans `docs/AGENT_RUNTIME_SELF_IMPROVEMENT.md`. Cette évolution reste inactive tant que son implémentation et ses tests de frontières ne sont pas validés.
+
 À partir de cette version, une modification interne d'un composant, un changement de langage ou une optimisation n'est **pas** un changement d'architecture tant que les responsabilités, les frontières et les protocoles décrits ici restent inchangés.
 
 Un changement est architectural uniquement s'il déplace une responsabilité entre composants, crée une nouvelle voie de communication directe entre modules, modifie la propriété du contexte ou de la décision causale, ou contourne La Poste.
@@ -395,6 +397,22 @@ Nora
 ```
 
 Ce schéma décrit une **porte architecturale**, pas une fonctionnalité présente.
+
+## 11 bis. Évolution proposée : `agent_runtime`
+
+La branche `architecture/agent-runtime-self-improvement-v1` approuve conceptuellement l'ajout futur d'un worker `agent_runtime`, sous réserve d'implémentation et de validation.
+
+Sa responsabilité est strictement opérationnelle : recevoir une tâche décidée par `causal_motor`, planifier son exécution, utiliser des outils autorisés, vérifier les résultats et retourner des observations via La Poste.
+
+Il ne devient jamais propriétaire de la mémoire, de l'identité, des objectifs fondamentaux ou de la décision causale.
+
+L'auto-amélioration associée est divisée en trois niveaux :
+
+1. adaptation interne bornée, autonome en production pour les paramètres explicitement déclarés mutables ;
+2. amélioration logicielle autonome uniquement dans `Betelgeuse9432/Projet-C-lab`, sans droit de promotion ;
+3. modification du coeur causal, des règles d'autorité ou des mécanismes de promotion : validation humaine obligatoire, jamais autonome.
+
+Les contraintes détaillées, le flux de promotion, la séparation production/lab et les tests requis sont définis dans `docs/AGENT_RUNTIME_SELF_IMPROVEMENT.md`.
 
 ## 12. Stratégie de langages
 
