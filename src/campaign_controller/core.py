@@ -21,6 +21,8 @@ from .machine import collect_machine_profile
 STATE_VERSION = 1
 STOP_FILENAME = "STOP_REQUESTED"
 LOCK_FILENAME = ".controller.lock"
+_ATOMIC_REPLACE_ATTEMPTS = 5
+_ATOMIC_REPLACE_RETRY_SECONDS = 0.01
 
 
 class ControllerError(RuntimeError):
@@ -39,7 +41,23 @@ def _atomic_write_json(path: Path, payload: Any) -> None:
         handle.write("\n")
         handle.flush()
         os.fsync(handle.fileno())
-    os.replace(tmp, path)
+
+    try:
+        for attempt in range(_ATOMIC_REPLACE_ATTEMPTS):
+            try:
+                os.replace(tmp, path)
+                return
+            except PermissionError as exc:
+                is_windows_access_denied = getattr(exc, "winerror", None) == 5
+                if not is_windows_access_denied or attempt + 1 == _ATOMIC_REPLACE_ATTEMPTS:
+                    raise
+                time.sleep(_ATOMIC_REPLACE_RETRY_SECONDS)
+    except OSError:
+        try:
+            tmp.unlink(missing_ok=True)
+        except OSError:
+            pass
+        raise
 
 
 def _read_json(path: Path) -> Any:

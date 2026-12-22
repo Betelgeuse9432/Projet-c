@@ -6,6 +6,9 @@ import threading
 import time
 from pathlib import Path
 
+import pytest
+
+import campaign_controller.core as campaign_core
 from campaign_controller.core import (
     CampaignConfig,
     CampaignController,
@@ -48,6 +51,126 @@ def _wait_for(predicate, timeout: float = 10.0) -> None:
             return
         time.sleep(0.02)
     raise AssertionError("condition non atteinte avant timeout")
+
+
+def _windows_access_denied() -> PermissionError:
+    error = PermissionError("simulated Windows access denied")
+    error.winerror = 5
+    return error
+
+
+def test_atomic_write_retries_transient_windows_access_denied(tmp_path: Path, monkeypatch) -> None:
+    target = tmp_path / "state.json"
+    original_replace = campaign_core.os.replace
+    calls = 0
+
+    def flaky_replace(source, destination) -> None:
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            raise _windows_access_denied()
+        original_replace(source, destination)
+
+    monkeypatch.setattr(campaign_core.os, "replace", flaky_replace)
+    monkeypatch.setattr(campaign_core.time, "sleep", lambda _: None)
+
+    campaign_core._atomic_write_json(target, {"ok": True})
+
+    assert calls == 2
+    assert json.loads(target.read_text(encoding="utf-8")) == {"ok": True}
+
+
+def test_atomic_write_propagates_persistent_windows_access_denied(tmp_path: Path, monkeypatch) -> None:
+    target = tmp_path / "state.json"
+    calls = 0
+
+    def denied_replace(source, destination) -> None:
+        nonlocal calls
+        calls += 1
+        raise _windows_access_denied()
+
+    monkeypatch.setattr(campaign_core.os, "replace", denied_replace)
+    monkeypatch.setattr(campaign_core.time, "sleep", lambda _: None)
+
+    with pytest.raises(PermissionError):
+        campaign_core._atomic_write_json(target, {"ok": True})
+
+    assert calls == campaign_core._ATOMIC_REPLACE_ATTEMPTS
+    assert not target.exists()
+
+
+def test_atomic_write_does_not_retry_unrelated_permission_error(tmp_path: Path, monkeypatch) -> None:
+    target = tmp_path / "state.json"
+    replace_calls = 0
+    sleep_calls = 0
+
+    def denied_replace(source, destination) -> None:
+        nonlocal replace_calls
+        replace_calls += 1
+        raise PermissionError("simulated unrelated permission error")
+
+    def record_sleep(seconds: float) -> None:
+        nonlocal sleep_calls
+        sleep_calls += 1
+
+    monkeypatch.setattr(campaign_core.os, "replace", denied_replace)
+    monkeypatch.setattr(campaign_core.time, "sleep", record_sleep)
+
+    with pytest.raises(PermissionError):
+        campaign_core._atomic_write_json(target, {"ok": True})
+
+    assert replace_calls == 1
+    assert sleep_calls == 0
+    assert not target.exists()
+
+
+def test_atomic_write_cleans_temp_after_definitive_replace_failure(tmp_path: Path, monkeypatch) -> None:
+    target = tmp_path / "state.json"
+    failure = _windows_access_denied()
+
+    def denied_replace(source, destination) -> None:
+        raise failure
+
+    monkeypatch.setattr(campaign_core.os, "replace", denied_replace)
+    monkeypatch.setattr(campaign_core.time, "sleep", lambda _: None)
+
+    with pytest.raises(PermissionError) as exc_info:
+        campaign_core._atomic_write_json(target, {"ok": True})
+
+    assert exc_info.value is failure
+    assert not target.exists()
+    assert list(tmp_path.glob(".state.json.*.tmp")) == []
+
+
+def test_atomic_write_preserves_replace_error_when_temp_cleanup_fails(tmp_path: Path, monkeypatch) -> None:
+    target = tmp_path / "state.json"
+    replace_failure = _windows_access_denied()
+    cleanup_failure = PermissionError("simulated temp cleanup failure")
+    original_unlink = Path.unlink
+    cleanup_calls = 0
+
+    def denied_replace(source, destination) -> None:
+        raise replace_failure
+
+    def denied_unlink(path: Path, *args, **kwargs) -> None:
+        nonlocal cleanup_calls
+        cleanup_calls += 1
+        raise cleanup_failure
+
+    monkeypatch.setattr(campaign_core.os, "replace", denied_replace)
+    monkeypatch.setattr(campaign_core.time, "sleep", lambda _: None)
+    monkeypatch.setattr(Path, "unlink", denied_unlink)
+
+    with pytest.raises(PermissionError) as exc_info:
+        campaign_core._atomic_write_json(target, {"ok": True})
+
+    assert exc_info.value is replace_failure
+    assert cleanup_calls == 1
+    assert not target.exists()
+
+    temp_files = list(tmp_path.glob(".state.json.*.tmp"))
+    assert len(temp_files) == 1
+    original_unlink(temp_files[0])
 
 
 def test_auto_candidates_are_bounded_and_sorted() -> None:
