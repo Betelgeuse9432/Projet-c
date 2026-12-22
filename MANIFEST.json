@@ -6,7 +6,7 @@
     "archive_name": "Projet-C-v0.2.0.zip"
   },
   "legacy_source": "projet-n-0.8.4",
-  "generated_utc": "2026-09-07T09:57:19Z",
+  "generated_utc": "2026-12-22T10:45:33Z",
   "hash_algorithm": "sha256",
   "components": {
     "causal_motor": "0.2.0",
@@ -47,8 +47,8 @@
     "entities/*/data généré sauf .gitkeep",
     ".codec_secret"
   ],
-  "file_count": 225,
-  "total_hashed_bytes": 1309011,
+  "file_count": 231,
+  "total_hashed_bytes": 1372970,
   "files": [
     {
       "path": ".gitattributes",
@@ -109,6 +109,11 @@
       "path": "config/runtime.local.example.json",
       "size_bytes": 104,
       "sha256": "f8ddb12afb1f6184cbb463a7a8e6f0b48d73587d789d485e5ca50a817bab703b"
+    },
+    {
+      "path": "config/system_experiment.example.json",
+      "size_bytes": 284,
+      "sha256": "a67adaa4743db8b0c4f3fc7f2c1bf8141221ce3141d3285e5125d873639c28e4"
     },
     {
       "path": "docs/ARCHITECTURE.md",
@@ -397,8 +402,8 @@
     },
     {
       "path": "src/campaign_controller/core.py",
-      "size_bytes": 33467,
-      "sha256": "05eb5943aa92e30058d4bc421254e4ad10c1f17acca9356b863c71e5c9226384"
+      "size_bytes": 34077,
+      "sha256": "7590fec7e49012dc517cd5fbc07342f863ec5dca776a245729d3ebacd50f628d"
     },
     {
       "path": "src/campaign_controller/local_runtime.py",
@@ -414,6 +419,11 @@
       "path": "src/campaign_controller/notifications.py",
       "size_bytes": 7758,
       "sha256": "006b728f50a518156acc4a6b1fcfbb86a70b043a25d5acde55e886ddb4a62148"
+    },
+    {
+      "path": "src/campaign_controller/system_experiment.py",
+      "size_bytes": 22887,
+      "sha256": "fac0b1f09da648432dfcfd69b34264643a30267154a4995240186030bf9dd70d"
     },
     {
       "path": "src/campaign_controller/version.py",
@@ -502,8 +512,8 @@
     },
     {
       "path": "src/causal_motor/llm_instruction.py",
-      "size_bytes": 9034,
-      "sha256": "5214d9414bfe07f867e417584be1b3a35c39349ee68fcfa0355d9f42f959c271"
+      "size_bytes": 10183,
+      "sha256": "12c9aeb09a9511a812c57783efdca751c59e177339ba0c457560d92212575aac"
     },
     {
       "path": "src/causal_motor/models.py",
@@ -872,8 +882,8 @@
     },
     {
       "path": "tests/campaign_controller/test_controller.py",
-      "size_bytes": 4543,
-      "sha256": "bf761f5a1c274138cdaf6971503ab22fce6865e43c5a0259a12640449a6d8f21"
+      "size_bytes": 8630,
+      "sha256": "5d3da0e4d0830ef1e256c2f560e5944b8479e3b90f5d497b4eb27a703d56d4f2"
     },
     {
       "path": "tests/campaign_controller/test_local_runtime.py",
@@ -886,6 +896,11 @@
       "sha256": "172ab454364ba7f6096849a81a2057f0ff6e859a3a0724958b6fbb150b0d887f"
     },
     {
+      "path": "tests/campaign_controller/test_system_experiment.py",
+      "size_bytes": 3461,
+      "sha256": "404eeccf2003dfe8ec2f24f0e990ecc63e7d8a263021d86e84e8ca8b3e3c87be"
+    },
+    {
       "path": "tests/campaign_controller/test_watchdog.py",
       "size_bytes": 3823,
       "sha256": "839b5d1878cc13c96d6a7f0b93bfc129311360a4605703c20a1846d3adebb9e5"
@@ -894,6 +909,11 @@
       "path": "tests/causal_motor/__init__.py",
       "size_bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "tests/causal_motor/test_affective_initiative_contract.py",
+      "size_bytes": 4568,
+      "sha256": "b5bd01c7692f7464a2464a51a236a7f8f4fd333e3d52aef72347f0be25470caa"
     },
     {
       "path": "tests/causal_motor/test_answer_scope.py",
@@ -1134,6 +1154,16 @@
       "path": "tests/project_runtime/test_event_driven_life.py",
       "size_bytes": 9422,
       "sha256": "b82b2b415476e6f755f3f72e30c2514346c9e6d77715bf189d8e8e03d4e8df14"
+    },
+    {
+      "path": "tests/project_runtime/test_instance_agnostic_contract.py",
+      "size_bytes": 15574,
+      "sha256": "de9dddfec26bcf6edb2a3ba398017078d7b5a68216bf859e511329a98ad5922c"
+    },
+    {
+      "path": "tests/project_runtime/test_multi_instance_llm_boundary.py",
+      "size_bytes": 11339,
+      "sha256": "d881c353f18a0e10175efcf8bd546e16144f05e6942e07e82f0112c335c7f1b6"
     },
     {
       "path": "tests/test_chat_ui_transport.py",

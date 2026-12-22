@@ -1,0 +1,8 @@
+{
+  "experiment_id": "contact",
+  "template_entity_id": "nora",
+  "artifacts_root": "../runtime/campaigns",
+  "matrix": {"genesis.initial_values.loneliness": [0.2, 0.6]},
+  "messages": ["Bonjour."],
+  "checks": [{"name": "reply", "path": "responses.count", "op": "eq", "value": 1}]
+}
